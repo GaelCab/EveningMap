@@ -145,7 +145,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF152139.toInt() else 0xFFDDE7FB.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF10214D.toInt() else 0xFFE3EEF0.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
@@ -165,8 +165,8 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) pal.primario.toArgb() else 0xFFFFFFFF.toInt(), 17f).withFilter(principal))
-        s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 10f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFFFFFFFF.toInt() else pal.acento.toArgb(), 16f).withFilter(principal))
+        s.addLayer(linea("em-principal", "em-rutas", if (pal.oscuro) 0xFFB6FF2E.toInt() else pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
         fun simbolos(id: String, fuente: String, imagen: Expression, ancla: String) =

@@ -47,7 +47,7 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val escala by animateFloatAsState(if (presionado) 0.93f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "pulsado")
     val elevacion by animateDpAsState(if (presionado) 1.dp else if (activo) 14.dp else 5.dp, tween(150), label = "sombra")
     val forma = RoundedCornerShape(radio.dp)
-    val cara = if (activo) pal.degradado() else Brush.verticalGradient(listOf(pal.texto.copy(alpha = 0.12f), pal.texto.copy(alpha = 0.05f)))
+    val cara = if (activo) pal.degradado() else Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.95f), pal.vidrio))
     val brillo = Brush.verticalGradient(0f to Color.White.copy(alpha = if (activo) 0.28f else 0.10f), 0.5f to Color.Transparent)
     val borde = if (activo) pal.brillo() else Brush.verticalGradient(listOf(pal.texto.copy(alpha = 0.22f), pal.texto.copy(alpha = 0.04f)))
     return this

@@ -23,50 +23,47 @@ data class Pal(
     val texto: Color,
     val ruta: Color,
     val ruta2: Color,
-    val oscuro: Boolean,
-    /** Azul luminoso de los reflejos. */
-    val luz: Color = Color(0xFF60A5FA),
-    /** Gris azulado para texto secundario. */
-    val tenue: Color = Color(0xFF9AA8BE)
+    val oscuro: Boolean
 )
 
-/** Modo oscuro: negro azulado, azul eléctrico y verde lima. */
+/** Modo oscuro: negro y azul cobalto con toques verde lima. */
 val PalOscura = Pal(
-    bg = Color(0xFF080B14),
-    vidrio = Color(0xFF0B101D),
-    panel = Color(0xFF152139),
-    chip = Color(0xFF1C2B4A),
-    primario = Color(0xFF377DFF),
+    bg = Color(0xFF000000),
+    vidrio = Color(0xEE050507),
+    panel = Color(0xFF0A0F1F),
+    chip = Color(0xFF10214D),
+    primario = Color(0xFF0047AB),
     acento = Color(0xFFB6FF2E),
     sobre = Color(0xFFFFFFFF),
-    texto = Color(0xFFF5F7FF),
-    ruta = Color(0xFFB6FF2E),
-    ruta2 = Color(0xFF9AA8BE),
+    texto = Color(0xFFF2F5FF),
+    ruta = Color(0xFF1F62E0),
+    ruta2 = Color(0xFF5A6480),
     oscuro = true
 )
 
-/** Modo claro: los mismos azules sobre blanco; el lima se oscurece para poder leerse. */
+/** Modo claro: blanco y cian con toques naranja. */
 val PalClara = Pal(
-    bg = Color(0xFFF5F7FF),
-    vidrio = Color(0xFFEEF3FF),
+    bg = Color(0xFFFFFFFF),
+    vidrio = Color(0xF5FFFFFF),
     panel = Color(0xFFFFFFFF),
-    chip = Color(0xFFDDE7FB),
-    primario = Color(0xFF377DFF),
-    acento = Color(0xFF3F7A00),
-    sobre = Color(0xFFFFFFFF),
-    texto = Color(0xFF080B14),
-    ruta = Color(0xFF377DFF),
-    ruta2 = Color(0xFF9AA8BE),
-    oscuro = false,
-    luz = Color(0xFF60A5FA),
-    tenue = Color(0xFF55627A)
+    chip = Color(0xFFE0F7FA),
+    primario = Color(0xFF00BCD4),
+    acento = Color(0xFFF26A00),
+    sobre = Color(0xFF00252B),
+    texto = Color(0xFF102027),
+    ruta = Color(0xFF00ACC1),
+    ruta2 = Color(0xFF90A4AE),
+    oscuro = false
 )
 
-/** Azul luminoso a azul eléctrico y profundo, para lo que está activo. */
-fun Pal.degradado(): Brush = Brush.linearGradient(listOf(luz, primario, Color(0xFF1D4FC4)))
+/** Desvanecido del color principal, para botones y detalles. */
+fun Pal.degradado(): Brush = Brush.linearGradient(
+    if (oscuro) listOf(Color(0xFF1F6BFF), primario, Color(0xFF00246B))
+    else listOf(Color(0xFF6FF3FF), primario, Color(0xFF0097B2))
+)
 
-/** Canto de luz para bordes destacados. */
-fun Pal.brillo(): Brush = Brush.linearGradient(listOf(luz.copy(alpha = 0.8f), texto.copy(alpha = 0.10f), acento.copy(alpha = 0.55f)))
+/** Canto fino de cristal: luz arriba y un toque de color abajo. */
+fun Pal.brillo(): Brush = Brush.linearGradient(listOf(texto.copy(alpha = 0.28f), texto.copy(alpha = 0.06f), acento.copy(alpha = 0.35f)))
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
 
