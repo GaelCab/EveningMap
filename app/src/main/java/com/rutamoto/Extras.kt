@@ -17,15 +17,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.floor
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class Miembro(val nombre: String, val lat: Double, val lon: Double, val vel: Double, val t: Long)
+data class Miembro(val nombre: String, val lat: Double, val lon: Double, val vel: Double, val t: Long, val id: String = "")
 data class Peligro(val id: String, val tipo: String, val lat: Double, val lon: Double, val t: Long)
 data class Contacto(val nombre: String, val tel: String)
 data class RutaComp(val de: String, val paradas: List<Lugar>, val t: Long)
@@ -38,8 +37,8 @@ val TIPOS_PELIGRO = listOf(
 val FORMAS = listOf("flecha", "moto", "punto", "cohete", "rombo", "estrella")
 
 val COLORES = listOf(
-    0xFF1D97F1.toInt(), 0xFFFF5A36.toInt(), 0xFF2ECC71.toInt(),
-    0xFFFFC107.toInt(), 0xFFE040FB.toInt(), 0xFFFFFFFF.toInt()
+    0xFF0057D9.toInt(), 0xFFFF7A00.toInt(), 0xFFB6FF2E.toInt(),
+    0xFF00BCD4.toInt(), 0xFFE040FB.toInt(), 0xFFFFFFFF.toInt()
 )
 
 // ---------- Íconos dibujados en código ----------
@@ -146,92 +145,147 @@ fun iconoPeligro(ctx: Context): Drawable {
     return BitmapDrawable(ctx.resources, b)
 }
 
-// ---------- Nube: grupo, rutas compartidas y peligros (Firebase Realtime Database por REST) ----------
+// ---------- Grupo, rutas compartidas y peligros por un servidor público (sin cuentas) ----------
 
 object Nube {
-    private fun pedir(metodo: String, url: String, cuerpo: String? = null): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.requestMethod = metodo
-        c.connectTimeout = 10000
-        c.readTimeout = 15000
+    private const val RAIZ = "eveningmap/v1"
+    private var mqtt: Mqtt? = null
+    private var cifrado: Cifrado? = null
+    private var codigoActual = ""
+    private val miembros = ConcurrentHashMap<String, Miembro>()
+    private val peligros = ConcurrentHashMap<String, Peligro>()
+
+    @Volatile
+    private var ruta: RutaComp? = null
+
+    private val mensajes = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
+
+    suspend fun enviarMensaje(codigo: String, de: String, texto: String) = withContext(Dispatchers.IO) {
+        val c = grupo(codigo)
+        val o = JSONObject().put("de", de).put("x", texto).put("t", System.currentTimeMillis())
+        cliente().publicar("$RAIZ/g/${c.canal}/msg", c.cerrar(o.toString()), false)
+    }
+
+    /** Siguiente mensaje recibido (quién, texto), o null si no hay. */
+    fun siguienteMensaje(): Pair<String, String>? = mensajes.poll()
+
+    /** Id de este teléfono; lo pone la app al arrancar. */
+    @Volatile
+    var equipo = ""
+
+    fun miClave(nombre: String) = clave(nombre) + "-" + equipo
+
+    val conectado get() = mqtt?.conectado == true
+
+    @Synchronized
+    private fun cliente(): Mqtt =
+        mqtt ?: Mqtt("broker.emqx.io", 8883, true) { t, d -> recibir(t, d) }.also { mqtt = it }
+
+    @Synchronized
+    private fun grupo(codigo: String): Cifrado {
+        val c = cifrado
+        if (c != null && codigo == codigoActual) return c
+        if (c != null) cliente().olvidar("$RAIZ/g/")
+        miembros.clear()
+        mensajes.clear()
+        ruta = null
+        val n = Cifrado(codigo)
+        cifrado = n
+        codigoActual = codigo
+        cliente().suscribir("$RAIZ/g/${n.canal}/#")
+        return n
+    }
+
+    fun clave(s: String) = s.lowercase().filter { it.isLetterOrDigit() }.take(30).ifEmpty { "x" }
+
+    private fun recibir(tema: String, datos: ByteArray) {
         try {
-            if (cuerpo != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(cuerpo.toByteArray()) }
+            val p = tema.split("/")
+            if (p.size < 4) return
+            if (p[2] == "p" && p.size == 6) {
+                val id = p[5]
+                if (datos.isEmpty()) return
+                val o = JSONObject(String(datos))
+                val tipo = o.optString("tipo")
+                val t = o.optLong("t")
+                val ya = System.currentTimeMillis()
+                // Solo tipos conocidos y de las últimas 24 horas: el canal es público.
+                if (tipo in TIPOS_PELIGRO && t > ya - 24L * 3600_000 && t < ya + 600_000 && peligros.size < 500) {
+                    peligros[id] = Peligro(id, tipo, o.getDouble("lat"), o.getDouble("lon"), t)
+                }
+                return
             }
-            val code = c.responseCode
-            val flujo = if (code in 200..299) c.inputStream else c.errorStream
-            val txt = flujo?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) throw IOException("HTTP $code")
-            return txt
-        } finally {
-            c.disconnect()
+            val c = cifrado ?: return
+            if (p[2] != "g" || p[3] != c.canal || p.size < 5) return
+            if (p[4] == "m" && p.size == 6) {
+                if (datos.isEmpty()) {
+                    miembros.remove(p[5])
+                    return
+                }
+                val o = JSONObject(c.abrir(datos) ?: return)
+                miembros[p[5]] = Miembro(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"), o.optDouble("v"), o.getLong("t"), p[5])
+            } else if (p[4] == "msg") {
+                val o = JSONObject(c.abrir(datos) ?: return)
+                if (mensajes.size < 20) mensajes.add(o.getString("de") to o.getString("x").take(120))
+            } else if (p[4] == "ruta") {
+                val o = JSONObject(c.abrir(datos) ?: return)
+                val a = o.getJSONArray("p")
+                val ps = (0 until a.length()).map {
+                    val q = a.getJSONObject(it)
+                    Lugar(q.optString("n"), q.getDouble("lat"), q.getDouble("lon"))
+                }
+                if (ps.isNotEmpty()) ruta = RutaComp(o.optString("de"), ps, o.getLong("t"))
+            }
+        } catch (e: Exception) {
         }
     }
 
-    private fun base(db: String) = db.trim().trimEnd('/')
-    fun clave(s: String) = s.lowercase().filter { it.isLetterOrDigit() }.take(30).ifEmpty { "x" }
-    private val ahora get() = JSONObject().put(".sv", "timestamp")
+    suspend fun publicarPos(codigo: String, m: Miembro) = withContext(Dispatchers.IO) {
+        val c = grupo(codigo)
+        val o = JSONObject().put("n", m.nombre).put("lat", m.lat).put("lon", m.lon).put("v", m.vel).put("t", System.currentTimeMillis())
+        cliente().publicar("$RAIZ/g/${c.canal}/m/${miClave(m.nombre)}", c.cerrar(o.toString()), true)
+    }
 
-    suspend fun publicarPos(db: String, grupo: String, m: Miembro) = withContext(Dispatchers.IO) {
-        val o = JSONObject().put("n", m.nombre).put("lat", m.lat).put("lon", m.lon).put("v", m.vel).put("t", ahora)
-        pedir("PUT", "${base(db)}/grupos/${clave(grupo)}/miembros/${clave(m.nombre)}.json", o.toString())
+    suspend fun salir(codigo: String, nombre: String) = withContext(Dispatchers.IO) {
+        try {
+            val c = grupo(codigo)
+            // Un mensaje retenido vacío borra tu última ubicación del servidor.
+            cliente().publicar("$RAIZ/g/${c.canal}/m/${miClave(nombre)}", ByteArray(0), true)
+        } catch (e: Exception) {
+        }
         Unit
     }
 
-    suspend fun salir(db: String, grupo: String, nombre: String) = withContext(Dispatchers.IO) {
-        try { pedir("DELETE", "${base(db)}/grupos/${clave(grupo)}/miembros/${clave(nombre)}.json") } catch (e: Exception) {}
-        Unit
-    }
-
-    suspend fun compartirRuta(db: String, grupo: String, de: String, paradas: List<Lugar>) = withContext(Dispatchers.IO) {
+    suspend fun compartirRuta(codigo: String, de: String, paradas: List<Lugar>) = withContext(Dispatchers.IO) {
+        val c = grupo(codigo)
         val a = JSONArray()
         paradas.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
-        val o = JSONObject().put("de", de).put("p", a).put("t", ahora)
-        pedir("PUT", "${base(db)}/grupos/${clave(grupo)}/ruta.json", o.toString())
-        Unit
+        val o = JSONObject().put("de", de).put("p", a).put("t", System.currentTimeMillis())
+        cliente().publicar("$RAIZ/g/${c.canal}/ruta", c.cerrar(o.toString()), true)
     }
 
-    /** Devuelve los miembros, la última hora del servidor vista y la ruta compartida (si hay). */
-    suspend fun leerGrupo(db: String, grupo: String): Triple<List<Miembro>, Long, RutaComp?> = withContext(Dispatchers.IO) {
-        val txt = pedir("GET", "${base(db)}/grupos/${clave(grupo)}.json")
-        if (txt.trim() == "null") return@withContext Triple(emptyList(), 0L, null)
-        val raiz = JSONObject(txt)
-        val ms = ArrayList<Miembro>()
-        raiz.optJSONObject("miembros")?.let { mo ->
-            for (k in mo.keys()) {
-                val o = mo.optJSONObject(k) ?: continue
-                ms.add(Miembro(o.optString("n", k), o.optDouble("lat"), o.optDouble("lon"), o.optDouble("v"), o.optLong("t")))
-            }
+    /** Miembros y ruta recibidos hasta ahora. */
+    suspend fun leerGrupo(codigo: String): Pair<List<Miembro>, RutaComp?> = withContext(Dispatchers.IO) {
+        grupo(codigo)
+        miembros.values.toList() to ruta
+    }
+
+    private fun celda(v: Double) = floor(v * 2).toInt()
+
+    suspend fun reportar(tipo: String, lat: Double, lon: Double) = withContext(Dispatchers.IO) {
+        val ya = System.currentTimeMillis()
+        val id = java.util.UUID.randomUUID().toString().take(12)
+        val o = JSONObject().put("tipo", tipo).put("lat", lat).put("lon", lon).put("t", ya)
+        cliente().publicar("$RAIZ/p/${celda(lat)}/${celda(lon)}/$id", o.toString().toByteArray(), true)
+    }
+
+    /** Escucha las zonas cercanas (unos 80 km a la redonda) y devuelve lo recibido. */
+    suspend fun leerPeligros(lat: Double, lon: Double): List<Peligro> = withContext(Dispatchers.IO) {
+        for (a in -1..1) for (b in -1..1) {
+            cliente().suscribir("$RAIZ/p/${celda(lat) + a}/${celda(lon) + b}/+")
         }
-        val maxT = ms.maxOfOrNull { it.t } ?: 0L
-        val r = raiz.optJSONObject("ruta")?.let { ro ->
-            val pa = ro.optJSONArray("p") ?: JSONArray()
-            val ps = (0 until pa.length()).map {
-                val p = pa.getJSONObject(it)
-                Lugar(p.optString("n"), p.getDouble("lat"), p.getDouble("lon"))
-            }
-            if (ps.isEmpty()) null else RutaComp(ro.optString("de"), ps, ro.optLong("t"))
-        }
-        Triple(ms, maxT, r)
-    }
-
-    suspend fun reportar(db: String, tipo: String, lat: Double, lon: Double) = withContext(Dispatchers.IO) {
-        val o = JSONObject().put("tipo", tipo).put("lat", lat).put("lon", lon).put("t", ahora)
-        pedir("POST", "${base(db)}/peligros.json", o.toString())
-        Unit
-    }
-
-    suspend fun leerPeligros(db: String): List<Peligro> = withContext(Dispatchers.IO) {
-        val txt = pedir("GET", "${base(db)}/peligros.json")
-        if (txt.trim() == "null") return@withContext emptyList()
-        val raiz = JSONObject(txt)
         val lim = System.currentTimeMillis() - 24L * 3600_000
-        raiz.keys().asSequence().mapNotNull { k ->
-            val o = raiz.optJSONObject(k) ?: return@mapNotNull null
-            Peligro(k, o.optString("tipo"), o.optDouble("lat"), o.optDouble("lon"), o.optLong("t"))
-        }.filter { it.t > lim }.toList()
+        peligros.values.filter { it.t > lim }
     }
 }
 

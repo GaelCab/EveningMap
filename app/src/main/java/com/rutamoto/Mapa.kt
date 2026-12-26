@@ -1,281 +1,292 @@
 package com.rutamoto
 
+import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Paint
-import android.view.MotionEvent
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.view.animation.LinearInterpolator
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import org.osmdroid.config.Configuration
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.MapTileProviderBasic
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.XYTileSource
-import org.osmdroid.util.MapTileIndex
-import org.osmdroid.views.overlay.TilesOverlay
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
-import java.io.File
+import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import org.json.JSONArray
+import org.json.JSONObject
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
 
-val OSCURO = XYTileSource(
-    "CartoDark", 0, 19, 256, ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/dark_all/",
-        "https://b.basemaps.cartocdn.com/dark_all/",
-        "https://c.basemaps.cartocdn.com/dark_all/"
-    )
-)
+private const val DIA = "https://tiles.openfreemap.org/styles/liberty"
+private const val NOCHE = "https://tiles.openfreemap.org/styles/dark"
+private const val SIMPLE = "https://tiles.openfreemap.org/styles/bright"
+private const val SATELITE = """{"version":8,"sources":{"s":{"type":"raster","tileSize":256,"maxzoom":19,
+"attribution":"Esri","tiles":["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"]},
+"n":{"type":"raster","tileSize":256,"maxzoom":19,"tiles":["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]}},
+"layers":[{"id":"s","type":"raster","source":"s"},{"id":"n","type":"raster","source":"n"}]}"""
 
-val CLARO = XYTileSource(
-    "CartoVoyager", 0, 19, 256, ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
-    )
-)
-
-/** Mosaicos de Esri (orden z/y/x). */
-class EsriSource(nombre: String, private val ruta: String, maxZ: Int, ext: String) :
-    OnlineTileSourceBase(nombre, 0, maxZ, 256, ext, arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/")) {
-    override fun getTileURLString(i: Long): String =
-        baseUrl + ruta + "/MapServer/tile/" + MapTileIndex.getZoom(i) + "/" + MapTileIndex.getY(i) + "/" + MapTileIndex.getX(i)
-}
-
-val SATELITE = EsriSource("EsriSatelite", "World_Imagery", 19, ".jpg")
-val RELIEVE = EsriSource("EsriRelieve", "World_Topo_Map", 19, ".jpg")
-val ETIQUETAS = EsriSource("EsriEtiquetas", "Reference/World_Boundaries_and_Places", 19, ".png")
-
-/** Envuelve el mapa de OpenStreetMap y dibuja encima la ruta, tu posición y los puntos. */
+/** Mapa vectorial (MapLibre) con edificios en 3D, vista inclinada al navegar y capas propias. */
 class MapaHolder(private val ctx: Context, private val vm: AppVM) {
-    val mapa = MapView(ctx)
+    val mapa: MapView
 
-    private var estiloPintado: String? = null
-    private var etiquetas: TilesOverlay? = null
-    private val eventos = MapEventsOverlay(object : MapEventsReceiver {
-        override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
-            vm.toqueMapa(LatLon(p.latitude, p.longitude))
-            return true
-        }
+    private var map: MapLibreMap? = null
+    private var estilo: Style? = null
+    private var estiloPedido = ""
+    private var ultimoUi: Ui? = null
+    private var ultimoPal: Pal? = null
 
-        override fun longPressHelper(p: GeoPoint): Boolean = false
-    })
-    private var marcaYo: Marker? = null
-    private var marcaDest: Marker? = null
-    private var lineas: List<Polyline> = emptyList()
-    private var marcasBloqueo: List<Marker> = emptyList()
     private var rutasPintadas: List<Ruta>? = null
     private var actualPintado = -1
-    private var tonoPintado: Boolean? = null
-    private var bloqueosPintados: List<LatLon>? = null
-    private var destinoPintado: Lugar? = null
+    private var animRuta: ValueAnimator? = null
+    private var animPos: ValueAnimator? = null
+    private var animPulso: ValueAnimator? = null
+    private var posicion: LatLng? = null
+    private var objetivo: LatLng? = null
+    private var rumbo = 0f
     private var ultimoCentrar = -1
     private var ultimoAjuste = 0
-    private var iconoPintado = ""
-    private var marcasMiembros: List<Marker> = emptyList()
-    private var miembrosPintados: List<Miembro>? = null
-    private var marcasPeligro: List<Marker> = emptyList()
-    private var peligrosPintados: List<Peligro>? = null
-    private var marcasParadas: List<Marker> = emptyList()
-    private var paradasPintadas: List<Lugar>? = null
-    private val dibujoPeligro by lazy { iconoPeligro(ctx) }
+    private var navegaba = false
 
     init {
-        Configuration.getInstance().apply {
-            userAgentValue = ctx.packageName
-            osmdroidBasePath = File(ctx.cacheDir, "osmdroid")
-            osmdroidTileCache = File(ctx.cacheDir, "osmdroid/tiles")
-        }
-        mapa.setMultiTouchControls(true)
-        mapa.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-        mapa.isTilesScaledToDpi = true
-        mapa.minZoomLevel = 3.0
-        mapa.maxZoomLevel = 19.0
-        mapa.controller.setZoom(15.0)
-        mapa.controller.setCenter(GeoPoint(19.43, -99.13))
-        mapa.overlays.add(eventos)
-        mapa.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_MOVE) vm.dejarDeSeguir()
-            false
+        MapLibre.getInstance(ctx.applicationContext)
+        val opciones = MapLibreMapOptions.createFromAttributes(ctx).textureMode(true)
+        mapa = MapView(ctx, opciones)
+        mapa.onCreate(null)
+        mapa.getMapAsync { m ->
+            map = m
+            m.uiSettings.isLogoEnabled = false
+            m.uiSettings.isCompassEnabled = false
+            m.moveCamera(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder().target(LatLng(19.43, -99.13)).zoom(14.0).build()
+                )
+            )
+            m.addOnMapClickListener { p -> tocar(p); true }
+            m.addOnMapLongClickListener { p -> vm.mantenerMapa(LatLon(p.latitude, p.longitude)); true }
+            m.addOnCameraMoveStartedListener { razon ->
+                if (razon == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) vm.dejarDeSeguir()
+            }
+            repintar()
         }
     }
 
     fun zoom(delta: Int) {
-        mapa.controller.setZoom(mapa.zoomLevelDouble + delta)
-    }
-
-    private fun crearMarca(icono: Int, ax: Float, ay: Float): Marker {
-        val m = Marker(mapa)
-        m.icon = ContextCompat.getDrawable(ctx, icono)
-        m.setAnchor(ax, ay)
-        m.setInfoWindow(null)
-        return m
+        map?.animateCamera(CameraUpdateFactory.zoomBy(delta.toDouble()), 350)
     }
 
     fun render(ui: Ui, pal: Pal) {
-        val m = mapa
+        ultimoUi = ui
+        ultimoPal = pal
+        repintar()
+    }
 
-        val estilo = if (ui.mapaTipo == "estandar") (if (pal.oscuro) "oscuro" else "claro") else ui.mapaTipo
-        if (estilo != estiloPintado) {
-            estiloPintado = estilo
-            m.setTileSource(
-                when (estilo) {
-                    "satelite" -> SATELITE
-                    "relieve" -> RELIEVE
-                    "oscuro" -> OSCURO
-                    else -> CLARO
-                }
-            )
-            etiquetas?.let { m.overlays.remove(it) }
-            etiquetas = null
-            if (estilo == "satelite") {
-                val prov = MapTileProviderBasic(ctx)
-                prov.tileSource = ETIQUETAS
-                val ov = TilesOverlay(prov, ctx)
-                ov.loadingBackgroundColor = android.graphics.Color.TRANSPARENT
-                ov.loadingLineColor = android.graphics.Color.TRANSPARENT
-                m.overlays.add(0, ov)
-                etiquetas = ov
-            }
+    fun cerrar() {
+        animRuta?.cancel()
+        animPos?.cancel()
+        animPulso?.cancel()
+        estilo = null
+        map = null
+    }
+
+    private fun repintar() {
+        val m = map ?: return
+        val ui = ultimoUi ?: return
+        val pal = ultimoPal ?: return
+        val pedido = when (ui.mapaTipo) {
+            "satelite" -> "satelite"
+            "estandar" -> SIMPLE
+            else -> if (pal.oscuro) NOCHE else DIA
         }
-
-        // Rutas
-        if (ui.rutas !== rutasPintadas || ui.actual != actualPintado || tonoPintado != pal.oscuro) {
-            lineas.forEach { m.overlays.remove(it) }
-            val nuevas = ui.rutas.mapIndexed { i, r ->
-                val sel = i == ui.actual
-                Polyline().apply {
-                    setPoints(r.pts.map { GeoPoint(it.lat, it.lon) })
-                    outlinePaint.color = (if (sel) pal.ruta else pal.ruta2).toArgb()
-                    outlinePaint.strokeWidth = if (sel) 24f else 15f
-                    outlinePaint.strokeCap = Paint.Cap.ROUND
-                    setOnClickListener { _, _, p ->
-                        vm.toqueLinea(i, LatLon(p.latitude, p.longitude))
-                        true
-                    }
+        if (pedido != estiloPedido) {
+            estiloPedido = pedido
+            estilo = null
+            val b = if (pedido == "satelite") Style.Builder().fromJson(SATELITE) else Style.Builder().fromUri(pedido)
+            m.setStyle(b) { s ->
+                if (estiloPedido == pedido) {
+                    estilo = s
+                    preparar(s, pal)
+                    rutasPintadas = null
+                    repintar()
                 }
             }
-            // Primero la elegida, luego las alternas, para que la elegida quede arriba.
-            val tope = m.overlays.indexOf(eventos) + 1
-            nuevas.getOrNull(ui.actual)?.let { m.overlays.add(tope, it) }
-            nuevas.forEachIndexed { i, l -> if (i != ui.actual) m.overlays.add(tope, l) }
-            lineas = nuevas
+            return
+        }
+        val s = estilo ?: return
+        pintar(m, s, ui, pal)
+    }
+
+    private fun drawable(id: Int): Bitmap = ContextCompat.getDrawable(ctx, id)!!.toBitmap()
+
+    private fun preparar(s: Style, pal: Pal) {
+        // Edificios en 3D (solo en estilos vectoriales que no los traen).
+        if (s.getSource("openmaptiles") != null && s.getLayer("building-3d") == null) {
+            val edificios = FillExtrusionLayer("em-3d", "openmaptiles")
+            edificios.sourceLayer = "building"
+            edificios.minZoom = 15f
+            edificios.setProperties(
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF10214D.toInt() else 0xFFE3EEF0.toInt()),
+                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
+                PropertyFactory.fillExtrusionOpacity(0.75f)
+            )
+            s.addLayer(edificios)
+        }
+        s.addImage("pin", drawable(R.drawable.ic_pin))
+        s.addImage("bloqueo", drawable(R.drawable.ic_bloqueo))
+        s.addImage("peligro", iconoPeligro(ctx).toBitmap())
+        listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-yo").forEach {
+            s.addSource(GeoJsonSource(it))
+        }
+        val principal = Expression.eq(Expression.get("sel"), Expression.literal(1))
+        val alterna = Expression.eq(Expression.get("sel"), Expression.literal(0))
+        fun linea(id: String, fuente: String, color: Int, ancho: Float) = LineLayer(id, fuente).withProperties(
+            PropertyFactory.lineColor(color),
+            PropertyFactory.lineWidth(ancho),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+        )
+        s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
+        s.addLayer(linea("em-borde", "em-rutas", pal.acento.toArgb(), 13f).withFilter(principal))
+        s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 8f).withFilter(principal))
+        s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
+        s.addLayer(CircleLayer("em-pulso", "em-yo"))
+        fun simbolos(id: String, fuente: String, imagen: Expression, ancla: String) =
+            SymbolLayer(id, fuente).withProperties(
+                PropertyFactory.iconImage(imagen),
+                PropertyFactory.iconAnchor(ancla),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true)
+            )
+        val img = Expression.get("img")
+        s.addLayer(simbolos("em-l-paradas", "em-paradas", img, Property.ICON_ANCHOR_BOTTOM))
+        s.addLayer(simbolos("em-l-bloqueos", "em-bloqueos", img, Property.ICON_ANCHOR_CENTER))
+        s.addLayer(simbolos("em-l-peligros", "em-peligros", img, Property.ICON_ANCHOR_CENTER))
+        s.addLayer(simbolos("em-l-miembros", "em-miembros", img, Property.ICON_ANCHOR_CENTER))
+        val yo = simbolos("em-l-yo", "em-yo", img, Property.ICON_ANCHOR_CENTER)
+        yo.setProperties(
+            PropertyFactory.iconRotate(Expression.get("r")),
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP)
+        )
+        s.addLayer(yo)
+    }
+
+    // ---------- GeoJSON ----------
+    private fun rasgo(tipo: String, coords: Any, props: JSONObject) = JSONObject()
+        .put("type", "Feature")
+        .put("properties", props)
+        .put("geometry", JSONObject().put("type", tipo).put("coordinates", coords))
+
+    private fun punto(lat: Double, lon: Double, props: JSONObject) = rasgo("Point", JSONArray().put(lon).put(lat), props)
+
+    private fun lineaDe(pts: List<LatLon>, props: JSONObject): JSONObject {
+        val a = JSONArray()
+        pts.forEach { a.put(JSONArray().put(it.lon).put(it.lat)) }
+        return rasgo("LineString", a, props)
+    }
+
+    private fun poner(s: Style, fuente: String, rasgos: List<JSONObject>) {
+        val a = JSONArray()
+        rasgos.forEach { a.put(it) }
+        s.getSourceAs<GeoJsonSource>(fuente)?.setGeoJson(
+            JSONObject().put("type", "FeatureCollection").put("features", a).toString()
+        )
+    }
+
+    private fun img(nombre: String) = JSONObject().put("img", nombre)
+
+    private fun pintarRutas(s: Style, ui: Ui, avance: Float) {
+        poner(s, "em-rutas", ui.rutas.mapIndexedNotNull { i, r ->
+            val sel = i == ui.actual
+            val pts = if (sel && avance < 1f) r.pts.take(maxOf(2, (r.pts.size * avance).toInt())) else r.pts
+            if (pts.size < 2) null else lineaDe(pts, JSONObject().put("sel", if (sel) 1 else 0).put("i", i))
+        })
+    }
+
+    private fun pintarYo(s: Style, p: LatLng) {
+        poner(s, "em-yo", listOf(punto(p.latitude, p.longitude, img("yo").put("r", rumbo.toDouble()))))
+    }
+
+    private fun pintar(m: MapLibreMap, s: Style, ui: Ui, pal: Pal) {
+        if (ui.rutas !== rutasPintadas || ui.actual != actualPintado) {
             rutasPintadas = ui.rutas
             actualPintado = ui.actual
-            tonoPintado = pal.oscuro
-        }
-
-        // Destino
-        if (ui.destino !== destinoPintado) {
-            destinoPintado = ui.destino
-            marcaDest?.let { m.overlays.remove(it) }
-            marcaDest = null
-            ui.destino?.let { d ->
-                val mk = crearMarca(R.drawable.ic_pin, Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                mk.position = GeoPoint(d.lat, d.lon)
-                m.overlays.add(mk)
-                marcaDest = mk
+            animRuta?.cancel()
+            animRuta = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 900
+                addUpdateListener { a -> estilo?.let { pintarRutas(it, ui, a.animatedValue as Float) } }
+                start()
             }
         }
 
-        // Calles evitadas
-        if (ui.bloqueos !== bloqueosPintados) {
-            bloqueosPintados = ui.bloqueos
-            marcasBloqueo.forEach { m.overlays.remove(it) }
-            marcasBloqueo = ui.bloqueos.mapIndexed { i, b ->
-                val mk = crearMarca(R.drawable.ic_bloqueo, Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                mk.position = GeoPoint(b.lat, b.lon)
-                mk.setOnMarkerClickListener { _, _ ->
-                    vm.quitarBloqueo(i)
-                    true
-                }
-                m.overlays.add(mk)
-                mk
-            }
-        }
+        poner(s, "em-tramos", ui.tramos.filter { it.size > 1 }.map { lineaDe(it, JSONObject()) })
 
-        // Paradas de la rodada (todas menos la última, que es el destino)
-        if (ui.paradas !== paradasPintadas) {
-            paradasPintadas = ui.paradas
-            marcasParadas.forEach { m.overlays.remove(it) }
-            marcasParadas = ui.paradas.dropLast(1).map { l ->
-                val mk = crearMarca(R.drawable.ic_pin, Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                mk.position = GeoPoint(l.lat, l.lon)
-                mk.setOnMarkerClickListener { _, _ -> vm.aviso("Parada: " + l.nombre); true }
-                m.overlays.add(mk)
-                mk
-            }
-        }
+        val bloqueos = ui.bloqueos.mapIndexed { i, b -> punto(b.lat, b.lon, img("bloqueo").put("i", i)) }.toMutableList()
+        ui.tramoA?.let { bloqueos.add(punto(it.lat, it.lon, img("bloqueo").put("i", -1))) }
+        poner(s, "em-bloqueos", bloqueos)
 
-        // Zonas peligrosas reportadas
-        if (ui.peligros !== peligrosPintados) {
-            peligrosPintados = ui.peligros
-            marcasPeligro.forEach { m.overlays.remove(it) }
-            marcasPeligro = ui.peligros.map { p ->
-                val mk = Marker(m)
-                mk.icon = dibujoPeligro
-                mk.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                mk.setInfoWindow(null)
-                mk.position = GeoPoint(p.lat, p.lon)
-                mk.setOnMarkerClickListener { _, _ -> vm.aviso("Peligro: " + p.tipo, 4000); true }
-                m.overlays.add(mk)
-                mk
-            }
-        }
+        val paradas = ui.paradas.dropLast(1).map { punto(it.lat, it.lon, img("pin").put("n", "Parada: " + it.nombre)) }.toMutableList()
+        ui.destino?.let { paradas.add(punto(it.lat, it.lon, img("pin").put("n", it.nombre))) }
+        poner(s, "em-paradas", paradas)
 
-        // Compañeros del grupo
-        if (ui.miembros !== miembrosPintados) {
-            miembrosPintados = ui.miembros
-            marcasMiembros.forEach { m.overlays.remove(it) }
-            marcasMiembros = ui.miembros.map { p ->
-                val mk = Marker(m)
-                mk.icon = iconoMiembro(ctx, p.nombre)
-                mk.setAnchor(Marker.ANCHOR_CENTER, 0.33f)
-                mk.setInfoWindow(null)
-                mk.position = GeoPoint(p.lat, p.lon)
-                mk.setOnMarkerClickListener { _, _ -> vm.aviso(p.nombre + " · " + p.vel.toInt() + " km/h", 4000); true }
-                m.overlays.add(mk)
-                mk
-            }
-        }
+        poner(s, "em-peligros", ui.peligros.map { punto(it.lat, it.lon, img("peligro").put("n", "Peligro: " + it.tipo)) })
 
-        // Tu posición
+        poner(s, "em-miembros", ui.miembros.map {
+            val nombre = "m-" + it.nombre
+            if (s.getImage(nombre) == null) s.addImage(nombre, iconoMiembro(ctx, it.nombre).toBitmap())
+            punto(it.lat, it.lon, img(nombre).put("n", it.nombre + " · " + it.vel.toInt() + " km/h"))
+        })
+
         val y = ui.yo
         if (y != null) {
-            val g = GeoPoint(y.lat, y.lon)
-            var mk = marcaYo
-            if (mk == null) {
-                mk = Marker(m)
-                mk.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                mk.setInfoWindow(null)
-                marcaYo = mk
+            val color = COLORES[ui.colorIcono.coerceIn(0, COLORES.size - 1)]
+            s.addImage("yo", bitmapIcono(ui.icono, color))
+            rumbo = ui.rumbo
+            val meta = LatLng(y.lat, y.lon)
+            val antes = posicion
+            if (antes == null) {
+                posicion = meta
+                objetivo = meta
+                pintarYo(s, meta)
+                latir(color)
+            } else if (objetivo != meta) {
+                objetivo = meta
+                animPos?.cancel()
+                animPos = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 950
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { a ->
+                        val f = (a.animatedValue as Float).toDouble()
+                        val p = LatLng(
+                            antes.latitude + (meta.latitude - antes.latitude) * f,
+                            antes.longitude + (meta.longitude - antes.longitude) * f
+                        )
+                        posicion = p
+                        estilo?.let { pintarYo(it, p) }
+                    }
+                    start()
+                }
+            } else {
+                pintarYo(s, antes)
             }
-            val clave = ui.icono + ui.colorIcono
-            if (clave != iconoPintado) {
-                iconoPintado = clave
-                mk.icon = iconoYo(ctx, ui.icono, ui.colorIcono)
-            }
-            m.overlays.remove(mk)
-            m.overlays.add(mk)
-            mk.position = g
-            val rumboArriba = ui.navegando && ui.rumboArriba && ui.siguiendo
-            mk.rotation = if (rumboArriba) 0f else -ui.rumbo
-            m.mapOrientation = if (rumboArriba) -ui.rumbo else 0f
-            if (ui.centrarN != ultimoCentrar) {
-                ultimoCentrar = ui.centrarN
-                m.controller.setZoom(if (ui.navegando) 17.5 else 16.0)
-                m.controller.setCenter(g)
-            } else if (ui.siguiendo) {
-                m.controller.animateTo(g)
-            }
+            seguir(m, ui, meta)
         }
 
         // Encuadrar la ruta recién calculada
@@ -283,20 +294,110 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             ultimoAjuste = ui.ajusteN
             val r = ui.rutas.getOrNull(ui.actual)
             if (r != null && r.pts.size > 1 && !ui.navegando) {
-                m.mapOrientation = 0f
-                val caja = BoundingBox.fromGeoPoints(r.pts.map { GeoPoint(it.lat, it.lon) })
-                m.post { m.zoomToBoundingBox(caja, true, 160) }
+                val caja = LatLngBounds.Builder()
+                r.pts.forEach { caja.include(LatLng(it.lat, it.lon)) }
+                val margen = (60 * ctx.resources.displayMetrics.density).toInt()
+                mapa.post {
+                    try {
+                        m.animateCamera(CameraUpdateFactory.newLatLngBounds(caja.build(), margen), 900)
+                    } catch (e: Exception) {
+                    }
+                }
             }
         }
+    }
 
-        m.invalidate()
+    private var ultimaCamara = ""
+
+    private fun seguir(m: MapLibreMap, ui: Ui, meta: LatLng) {
+        val centrar = ui.centrarN != ultimoCentrar
+        val cambioModo = ui.navegando != navegaba
+        ultimoCentrar = ui.centrarN
+        navegaba = ui.navegando
+        if (!centrar && !cambioModo && !ui.siguiendo) return
+        // No reiniciar la cámara si nada cambió.
+        val clave = "${meta.latitude},${meta.longitude},${ui.rumbo},${ui.navegando},${ui.rumboArriba},${ui.centrarN}"
+        if (clave == ultimaCamara) return
+        ultimaCamara = clave
+        if (!ui.navegando && !centrar && !cambioModo && ui.rutas.isNotEmpty()) return
+        val b = CameraPosition.Builder().target(meta)
+        if (ui.navegando) {
+            b.tilt(55.0).bearing(if (ui.rumboArriba) ui.rumbo.toDouble() else 0.0)
+            if (centrar || cambioModo) b.zoom(17.3)
+        } else {
+            if (cambioModo) b.tilt(0.0).bearing(0.0)
+            if (centrar) b.zoom(16.0).tilt(45.0).bearing(0.0)
+        }
+        val h = mapa.height
+        @Suppress("DEPRECATION")
+        m.setPadding(0, if (ui.navegando) h / 3 else 0, 0, 0)
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(b.build()), 950)
+    }
+
+    private fun latir(color: Int) {
+        animPulso?.cancel()
+        animPulso = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1600
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
+                estilo?.getLayer("em-pulso")?.setProperties(
+                    PropertyFactory.circleColor(color),
+                    PropertyFactory.circleRadius(16f + 30f * f),
+                    PropertyFactory.circleOpacity(0.4f * (1f - f))
+                )
+            }
+            start()
+        }
+    }
+
+    private fun tocar(p: LatLng) {
+        val m = map ?: return
+        val aqui = LatLon(p.latitude, p.longitude)
+        val c = m.projection.toScreenLocation(p)
+        val r = 18 * ctx.resources.displayMetrics.density
+        val zona = RectF(c.x - r, c.y - r, c.x + r, c.y + r)
+        m.queryRenderedFeatures(zona, "em-l-bloqueos").firstOrNull()?.let {
+            val i = it.getNumberProperty("i")?.toInt() ?: -1
+            if (i >= 0) {
+                vm.quitarBloqueo(i)
+                return
+            }
+        }
+        m.queryRenderedFeatures(zona, "em-l-peligros", "em-l-miembros", "em-l-paradas").firstOrNull()?.let {
+            vm.aviso(it.getStringProperty("n") ?: "")
+            return
+        }
+        val linea = m.queryRenderedFeatures(zona, "em-principal").firstOrNull()
+            ?: m.queryRenderedFeatures(zona, "em-alterna").firstOrNull()
+        val i = linea?.getNumberProperty("i")?.toInt()
+        if (i != null) vm.toqueLinea(i, aqui) else vm.toqueMapa(aqui)
     }
 }
 
 @Composable
 fun MapaView(holder: MapaHolder, ui: Ui, pal: Pal, modifier: Modifier) {
-    DisposableEffect(Unit) {
-        onDispose { holder.mapa.onDetach() }
+    val actividad = LocalContext.current as? ComponentActivity
+    DisposableEffect(holder) {
+        val v = holder.mapa
+        val observador = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> v.onStart()
+                Lifecycle.Event.ON_RESUME -> v.onResume()
+                Lifecycle.Event.ON_PAUSE -> v.onPause()
+                Lifecycle.Event.ON_STOP -> v.onStop()
+                else -> {}
+            }
+        }
+        // Al registrarse, el observador recibe los estados que la actividad ya pasó.
+        actividad?.lifecycle?.addObserver(observador)
+        onDispose {
+            actividad?.lifecycle?.removeObserver(observador)
+            holder.cerrar()
+            v.onPause()
+            v.onStop()
+            v.onDestroy()
+        }
     }
     AndroidView(
         factory = { holder.mapa },

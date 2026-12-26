@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         permisos.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS))
+        leerInvitacion(intent)
         setContent {
             val ui by vm.ui.collectAsState()
             val inmersivo = ui.soloMapa || ui.navegando
@@ -46,6 +47,15 @@ class MainActivity : ComponentActivity() {
             }
             RutaMotoApp(vm, onVoz = ::hablar, onAcceso = ::abrirAcceso)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        leerInvitacion(intent)
+    }
+
+    private fun leerInvitacion(i: Intent?) {
+        if (i?.action == Intent.ACTION_SEND) i.getStringExtra(Intent.EXTRA_TEXT)?.let { vm.recibirInvitacion(it) }
     }
 
     private fun hablar() {

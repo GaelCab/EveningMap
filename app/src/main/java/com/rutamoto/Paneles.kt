@@ -1,6 +1,22 @@
 package com.rutamoto
 
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -8,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -57,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -65,6 +83,7 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
     val forma = RoundedCornerShape(24.dp)
     Column(
         Modifier
+            .entrada(70f)
             .fillMaxSize()
             .clip(forma)
             .background(pal.panel)
@@ -84,7 +103,16 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
 @Composable
 fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
     Box(modifier) {
-        when (ui.panel) {
+        AnimatedContent(
+            targetState = ui.panel,
+            transitionSpec = {
+                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                (slideInHorizontally(tween(320)) { it * dir } + fadeIn(tween(320)) + scaleIn(tween(320), initialScale = 0.9f)) togetherWith
+                    (slideOutHorizontally(tween(260)) { -it * dir / 3 } + fadeOut(tween(180)) + scaleOut(tween(260), targetScale = 0.9f))
+            },
+            label = "paneles"
+        ) { actual ->
+        when (actual) {
             Panel.Musica -> PanelMusica(vm, onAcceso)
             Panel.Favoritos -> PanelFavoritos(vm, ui)
             Panel.Ajustes -> PanelAjustes(vm, ui, onAcceso)
@@ -96,6 +124,7 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
             Panel.Seguridad -> PanelSeguridad(vm, ui)
             Panel.Ninguno -> {}
         }
+        }
     }
 }
 
@@ -105,36 +134,58 @@ fun PanelMusica(vm: AppVM, onAcceso: () -> Unit) {
     val ctx = LocalContext.current
     val m by MediaBridge.estado.collectAsState()
     PanelContenedor("Música", vm) {
-        if (!m.acceso) {
-            T("Para controlar Spotify o YouTube Music desde aquí, da acceso a notificaciones a RutaMoto.", 18)
-            Boton(Icons.Rounded.MusicNote, "Dar acceso", onAcceso, tam = 72.dp, activo = true)
-        } else if (!m.hay) {
-            T("No hay música sonando. Abre Spotify o YouTube Music y dale reproducir.", 18)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Chip("Spotify", false) { abrirApp(ctx, "com.spotify.music") }
-                Chip("YouTube Music", false) { abrirApp(ctx, "com.google.android.apps.youtube.music") }
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                val b = m.portada
-                if (b != null) {
-                    Image(
-                        b.asImageBitmap(), null,
-                        Modifier.size(120.dp).clip(RoundedCornerShape(16.dp)),
-                        contentScale = ContentScale.Crop
-                    )
+        LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (m.hay) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val p = m.portada
+                    if (p != null) {
+                        Image(
+                            p.asImageBitmap(), null,
+                            Modifier.size(120.dp).clip(RoundedCornerShape(16.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        T(m.titulo, 24, true, maxLines = 2)
+                        T(m.artista, 18, false, pal.texto.copy(alpha = 0.8f), maxLines = 1)
+                        T(m.app, 14, true, pal.acento)
+                        Ecualizador(m.sonando)
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    T(m.titulo, 24, true, maxLines = 2)
-                    T(m.artista, 18, false, pal.texto.copy(alpha = 0.8f), maxLines = 1)
-                    T(m.app, 14, true, pal.acento)
-                }
+            } else {
+                T("Abre tu app de música, dale reproducir una vez y regresa aquí.", 18)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Boton(Icons.Rounded.SkipPrevious, "Anterior", { MediaBridge.anterior() }, tam = 80.dp)
                 Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", { MediaBridge.playPausa() }, tam = 96.dp, activo = true)
                 Boton(Icons.Rounded.SkipNext, "Siguiente", { MediaBridge.siguiente() }, tam = 80.dp)
             }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Chip("Abrir Spotify", false) { abrirApp(ctx, "com.spotify.music") }
+                Chip("Abrir YouTube Music", false) { abrirApp(ctx, "com.google.android.apps.youtube.music") }
+            }
+            if (!m.acceso) {
+                T("Para ver la canción y la portada, activa el acceso a notificaciones. Si Android lo muestra bloqueado: abre Info de la app, toca los tres puntos y elige Permitir configuración restringida.", 15, false, pal.texto.copy(alpha = 0.8f))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("1. Info de la app", false) {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+                    }
+                    Chip("2. Dar acceso", true, onAcceso)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Ecualizador(sonando: Boolean) {
+    val pal = LocalPal.current
+    val t = rememberInfiniteTransition(label = "eq")
+    Row(Modifier.height(28.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(420, 300, 520, 360, 460).forEach { ms ->
+            val h by t.animateFloat(6f, 28f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "barra")
+            Box(Modifier.width(6.dp).height(if (sonando) h.dp else 6.dp).background(pal.acento, RoundedCornerShape(3.dp)))
         }
     }
 }
@@ -153,7 +204,7 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(ui.favoritos.size) { i ->
                     val f = ui.favoritos[i]
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.aparecer(i * 60), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             FilaLugar(f.nombre, "") {
                                 vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon))
@@ -172,7 +223,7 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
 fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boolean) -> Unit) {
     val pal = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clickable { onCambio(!valor) }.padding(vertical = 10.dp),
+        Modifier.aparecer(90).fillMaxWidth().clickable { onCambio(!valor) }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -183,7 +234,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
         Switch(
             checked = valor,
             onCheckedChange = onCambio,
-            colors = SwitchDefaults.colors(checkedTrackColor = pal.acento, checkedThumbColor = pal.sobre)
+            colors = SwitchDefaults.colors(checkedTrackColor = pal.primario, checkedThumbColor = pal.sobre)
         )
     }
 }
@@ -192,7 +243,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
 fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     PanelContenedor("Ajustes", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T("Tema", 15, true, LocalPal.current.acento)
+            Seccion("Tema")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Auto", ui.tema == "auto") { vm.setTema("auto") }
                 Chip("Oscuro", ui.tema == "oscuro") { vm.setTema("oscuro") }
@@ -200,26 +251,32 @@ fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
             }
             FilaSwitch("Guía por voz", "Para el casco o el altavoz Bluetooth", ui.voz) { vm.setVoz(it) }
             FilaSwitch("Mapa gira contigo", "Tu dirección siempre hacia arriba", ui.rumboArriba) { vm.setRumboArriba(it) }
-            T("Rutas para moto", 15, true, LocalPal.current.acento)
+            Seccion("Rutas para moto")
             FilaSwitch("Evitar autopistas", "", ui.sinAutopistas) { vm.setSinAutopistas(it) }
             FilaSwitch("Evitar peajes", "", ui.sinPeajes) { vm.setSinPeajes(it) }
             FilaSwitch("Evitar caminos de tierra", "", ui.sinTierra) { vm.setSinTierra(it) }
-            if (ui.bloqueos.isNotEmpty()) {
-                Chip("Quitar ${ui.bloqueos.size} calles evitadas", false) { vm.quitarBloqueos() }
+            if (ui.bloqueos.isNotEmpty() || ui.tramos.isNotEmpty()) {
+                Chip("Quitar ${ui.bloqueos.size + ui.tramos.size} bloqueos", false) { vm.quitarBloqueos() }
             }
-            T("Tipo de mapa", 15, true, LocalPal.current.acento)
+            Seccion("Alerta de velocidad")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Relieve", ui.mapaTipo == "relieve") { vm.setMapaTipo("relieve") }
-                Chip("Satélite", ui.mapaTipo == "satelite") { vm.setMapaTipo("satelite") }
-                Chip("Estándar", ui.mapaTipo == "estandar") { vm.setMapaTipo("estandar") }
+                listOf(0, 60, 80, 100, 120).forEach { v ->
+                    Chip(if (v == 0) "No" else "$v km/h", ui.limiteVel == v) { vm.setLimiteVel(v) }
+                }
             }
-            T("Más funciones", 15, true, LocalPal.current.acento)
+            Seccion("Tipo de mapa")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("3D", ui.mapaTipo != "satelite" && ui.mapaTipo != "estandar") { vm.setMapaTipo("relieve") }
+                Chip("Satélite", ui.mapaTipo == "satelite") { vm.setMapaTipo("satelite") }
+                Chip("Claro", ui.mapaTipo == "estandar") { vm.setMapaTipo("estandar") }
+            }
+            Seccion("Más funciones")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Ícono del marcador", false) { vm.panel(Panel.Icono) }
-                Chip("Grupo y rodada", false) { vm.panel(Panel.Grupo) }
+                Chip("Rodada", false) { vm.panel(Panel.Grupo) }
                 Chip("Seguridad", false) { vm.panel(Panel.Seguridad) }
             }
-            T("Avisos de otras apps", 15, true, LocalPal.current.acento)
+            Seccion("Avisos de otras apps")
             if (!ui.accesoAvisos) {
                 T("Necesita acceso a notificaciones de Android.", 16)
                 Chip("Dar acceso", true, onAcceso)
@@ -314,7 +371,7 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
     val color = COLORES[ui.colorIcono.coerceIn(0, COLORES.size - 1)]
     PanelContenedor("Ícono del marcador", vm, Panel.Ajustes) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T("Forma", 15, true, pal.acento)
+            Seccion("Forma")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FORMAS.forEach { f ->
                     val sel = f == ui.icono
@@ -323,14 +380,14 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
                         Modifier
                             .size(92.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (sel) pal.acento.copy(alpha = 0.35f) else pal.chip)
+                            .background(if (sel) pal.primario.copy(alpha = 0.55f) else pal.chip)
                             .border(if (sel) 3.dp else 1.dp, if (sel) pal.acento else pal.acento.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
                             .clickable { vm.setIcono(f) },
                         contentAlignment = Alignment.Center
                     ) { Image(img, f, Modifier.size(64.dp)) }
                 }
             }
-            T("Color", 15, true, pal.acento)
+            Seccion("Color")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 COLORES.forEachIndexed { i, c ->
                     Box(
@@ -351,48 +408,101 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
 @Composable
 fun PanelGrupo(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
+    val ctx = LocalContext.current
     var nombre by remember(ui.nombre) { mutableStateOf(ui.nombre) }
-    var codigo by remember(ui.grupo) { mutableStateOf(ui.grupo) }
-    var db by remember(ui.dbUrl) { mutableStateOf(ui.dbUrl) }
-    PanelContenedor("Grupo y rodada", vm, Panel.Ajustes) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            T("Grupo", 15, true, pal.acento)
-            Campo(nombre, "Tu nombre", { nombre = it })
-            Campo(codigo, "Código del grupo (el mismo para todos)", { codigo = it })
-            Campo(db, "Dirección del servidor (https://…firebaseio.com)", { db = it }, teclado = KeyboardType.Uri)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(if (ui.grupo.isBlank()) "Entrar al grupo" else "Guardar", true) { vm.guardarGrupo(nombre, codigo, db) }
-                if (ui.grupo.isNotBlank()) Chip("Salir", false) { vm.salirGrupo() }
-            }
-            if (ui.grupo.isNotBlank()) {
-                T("Compañeros en línea (${ui.miembros.size})", 15, true, pal.acento)
-                if (ui.miembros.isEmpty()) T("Nadie más conectado todavía.", 16, false, pal.texto.copy(alpha = 0.75f))
+    var codigo by remember { mutableStateOf("") }
+    val portapapeles = LocalClipboardManager.current
+    PanelContenedor("Rodada", vm) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (ui.grupo.isBlank()) {
+                Campo(nombre, "Tu nombre (opcional)", { nombre = it })
+                if (ui.codigoInvitado.isNotBlank()) {
+                    Chip("Unirme a la rodada " + ui.codigoInvitado, true) { vm.guardarGrupo(nombre, ui.codigoInvitado) }
+                }
+                Chip("Crear rodada nueva", ui.codigoInvitado.isBlank()) { vm.crearGrupo(nombre) }
+                Seccion("Unirme a un amigo")
+                T("Copia el mensaje que te mandó y toca el botón.", 15, false, pal.texto.copy(alpha = 0.75f))
+                Chip("Pegar invitación y unirme", true) {
+                    vm.unirConTexto(nombre, portapapeles.getText()?.text ?: "")
+                }
+                Campo(codigo, "O escribe el código", { codigo = it.uppercase() })
+                Chip("Unirme con código", false) { vm.guardarGrupo(nombre, codigo) }
+            } else {
+                Column(
+                    Modifier.aparecer(60).fillMaxWidth().background(pal.chip, RoundedCornerShape(20.dp)).padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    T("Código de la rodada", 14, true, pal.acento)
+                    T(ui.grupo, 34, true)
+                    T(if (ui.grupoConectado) "● Conectado" else "○ Conectando…", 14, true, if (ui.grupoConectado) Color(0xFF2ECC71) else Color(0xFFFFC107))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("Invitar", true) { invitar(ctx, ui.grupo) }
+                        Chip("Salir", false) { vm.salirGrupo() }
+                    }
+                }
+                Seccion("Compañeros en línea (${ui.miembros.size})")
+                if (ui.miembros.isEmpty()) T("Comparte el código para que se unan.", 16, false, pal.texto.copy(alpha = 0.75f))
                 ui.miembros.forEach { m ->
                     val d = ui.yo?.let { dist(it, LatLon(m.lat, m.lon)) }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.aparecer(80).fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { T(m.nombre, 19, true, maxLines = 1) }
                         T((if (d != null) fmtD(d) + " · " else "") + m.vel.toInt() + " km/h", 16, false, pal.texto.copy(alpha = 0.8f))
+                        Spacer(Modifier.width(8.dp))
+                        Chip("Ir", false) { vm.elegirDestino(Lugar(m.nombre, m.lat, m.lon)) }
                     }
                 }
             }
-            T("Rodada", 15, true, pal.acento)
+            if (ui.grupo.isNotBlank()) {
+                Seccion("Avisar a la rodada")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Necesito ayuda", "Parada de gasolina", "Espérenme", "Todo bien").forEach { x ->
+                        Chip(x, x == "Necesito ayuda") { vm.enviarMensaje(x) }
+                    }
+                }
+            }
+            Seccion("Paradas")
             FilaSwitch("Modo rodada", "Cada lugar que busques se añade como parada", ui.rodadaOn) { vm.setRodada(it) }
-            if (ui.paradas.isNotEmpty()) {
-                ui.paradas.forEachIndexed { i, l ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T((i + 1).toString(), 20, true, pal.acento)
-                        Box(Modifier.weight(1f)) { T(l.nombre, 18, true, maxLines = 1) }
-                        Boton(Icons.Rounded.Delete, "Quitar parada", { vm.quitarParada(i) }, tam = 52.dp)
-                    }
+            ui.paradas.forEachIndexed { i, l ->
+                Row(Modifier.aparecer(i * 60).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T((i + 1).toString(), 20, true, pal.acento)
+                    Box(Modifier.weight(1f)) { T(l.nombre, 18, true, maxLines = 1) }
+                    if (i > 0) Boton(Icons.Rounded.KeyboardArrowUp, "Subir parada", { vm.subirParada(i) }, tam = 52.dp)
+                    Boton(Icons.Rounded.Delete, "Quitar parada", { vm.quitarParada(i) }, tam = 52.dp)
                 }
-            } else if (ui.rodadaOn) {
-                T("Cierra este panel y busca el primer lugar.", 16, false, pal.texto.copy(alpha = 0.75f))
             }
+            if (ui.paradas.isNotEmpty() || ui.destino != null) Chip("Guardar esta ruta", false) { vm.guardarRuta() }
+            if (ui.rutasGuardadas.isNotEmpty()) Seccion("Rutas guardadas")
+            ui.rutasGuardadas.forEachIndexed { i, r ->
+                Row(Modifier.aparecer(i * 50).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f).clickable { vm.cargarRuta(i) }.padding(vertical = 8.dp)) {
+                        T(r.nombre, 18, true, maxLines = 1)
+                        T("${r.paradas.size} parada(s) · toca para cargar", 14, false, pal.texto.copy(alpha = 0.7f))
+                    }
+                    Boton(Icons.Rounded.Delete, "Borrar ruta", { vm.borrarRuta(i) }, tam = 52.dp)
+                }
+            }
+            if (ui.rodadaOn && ui.paradas.isEmpty()) T("Cierra este panel y busca el primer lugar.", 16, false, pal.texto.copy(alpha = 0.75f))
             if (ui.grupo.isNotBlank() && (ui.paradas.isNotEmpty() || ui.destino != null)) {
-                Chip("Compartir ruta con el grupo", true) { vm.compartirRuta() }
+                Chip("Compartir ruta con la rodada", true) { vm.compartirRuta() }
             }
-            T("Los compañeros ven tu ubicación mientras estés en el grupo. Sal del grupo para dejar de compartirla.", 13, false, pal.texto.copy(alpha = 0.65f))
+            T("Tu ubicación viaja cifrada por un servidor público gratuito y la ven quienes tengan el código. Sal de la rodada para dejar de compartirla.", 13, false, pal.texto.copy(alpha = 0.65f))
         }
+    }
+}
+
+fun invitar(ctx: android.content.Context, codigo: String) {
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, "Únete a mi rodada en Evening Map. Copia este mensaje, abre la pestaña Rodada y toca Pegar invitación. Código: $codigo")
+    ctx.startActivity(Intent.createChooser(i, "Invitar a la rodada"))
+}
+
+@Composable
+fun Seccion(titulo: String) {
+    val pal = LocalPal.current
+    Row(Modifier.padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.width(5.dp).height(18.dp).background(pal.acento, RoundedCornerShape(3.dp)))
+        T(titulo, 16, true, pal.acento)
     }
 }
 
@@ -401,13 +511,11 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     PanelContenedor("Reportar peligro aquí", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ui.dbUrl.isBlank()) {
-                T("Para compartir reportes con otros motociclistas, escribe primero la dirección del servidor en Ajustes > Grupo y rodada.", 16, false, pal.texto.copy(alpha = 0.8f))
-            }
             TIPOS_PELIGRO.forEach { t ->
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
                         .height(64.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(pal.chip)
@@ -433,7 +541,7 @@ fun PanelSeguridad(vm: AppVM, ui: Ui) {
     PanelContenedor("Seguridad", vm, Panel.Ajustes) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FilaSwitch("Detector de choque", "Si hay un golpe fuerte yendo en movimiento, cuenta 30 segundos y manda SMS con tu ubicación", ui.choqueOn) { vm.setChoque(it) }
-            T("Contactos de emergencia", 15, true, pal.acento)
+            Seccion("Contactos de emergencia")
             if (ui.contactos.isEmpty()) T("Aún no agregas ninguno.", 16, false, pal.texto.copy(alpha = 0.75f))
             ui.contactos.forEachIndexed { i, c ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -4,7 +4,9 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
+import android.view.KeyEvent
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -110,18 +112,27 @@ object MediaBridge {
         )
     }
 
+    /** Sin sesión detectada: manda el botón multimedia, como lo haría un audífono. */
+    private fun tecla(codigo: Int) {
+        val am = appCtx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, codigo))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, codigo))
+    }
+
     fun playPausa() {
-        val c = ctrl ?: return
+        val c = ctrl ?: return tecla(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
         else c.transportControls.play()
     }
 
     fun siguiente() {
-        ctrl?.transportControls?.skipToNext()
+        val c = ctrl ?: return tecla(KeyEvent.KEYCODE_MEDIA_NEXT)
+        c.transportControls.skipToNext()
     }
 
     fun anterior() {
-        ctrl?.transportControls?.skipToPrevious()
+        val c = ctrl ?: return tecla(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        c.transportControls.skipToPrevious()
     }
 }
 

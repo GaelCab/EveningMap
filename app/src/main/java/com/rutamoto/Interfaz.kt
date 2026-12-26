@@ -1,6 +1,7 @@
 package com.rutamoto
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +50,26 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
@@ -66,11 +88,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -115,15 +141,20 @@ fun Boton(
     tinta: Color? = null
 ) {
     val pal = LocalPal.current
-    val bg = fondo ?: if (activo) pal.acento else pal.vidrio
+    val bg = fondo ?: if (activo) pal.primario else pal.vidrio
     val fg = tinta ?: if (activo) pal.sobre else pal.texto
+    val toque = remember { MutableInteractionSource() }
+    val presionado by toque.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (presionado) 0.86f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "boton")
+    val bgAnim by animateColorAsState(bg, tween(250), label = "fondo")
     Box(
         modifier
+            .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
             .clip(RoundedCornerShape(18.dp))
-            .background(bg)
+            .background(bgAnim)
             .border(1.dp, pal.acento.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-            .clickable(onClickLabel = desc, onClick = onClick),
+            .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icono, contentDescription = desc, tint = fg, modifier = Modifier.size(tam * 0.5f))
@@ -133,12 +164,17 @@ fun Boton(
 @Composable
 fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
+    val toque = remember { MutableInteractionSource() }
+    val presionado by toque.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (presionado) 0.9f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "chip")
+    val fondo by animateColorAsState(if (activo) pal.primario else pal.chip, tween(250), label = "chipFondo")
     Box(
         Modifier
+            .graphicsLayer { scaleX = escala; scaleY = escala }
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(if (activo) pal.acento else pal.chip)
-            .clickable(onClick = onClick)
+            .background(fondo)
+            .clickable(interactionSource = toque, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -152,14 +188,67 @@ fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.()
     val forma = RoundedCornerShape(24.dp)
     Column(
         modifier
+            .entrada()
             .fillMaxWidth()
+            .shadow(14.dp, forma)
             .clip(forma)
-            .background(pal.vidrio)
-            .border(1.dp, pal.acento.copy(alpha = 0.35f), forma)
+            .background(Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.96f), pal.vidrio)))
+            .border(1.dp, Brush.verticalGradient(listOf(pal.acento.copy(alpha = 0.55f), Color.Transparent)), forma)
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = contenido
     )
+}
+
+/** Las tarjetas y paneles aparecen deslizándose. */
+@Composable
+fun Modifier.entrada(desde: Float = 40f): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f)) }
+    return this.graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        translationY = (1f - a.value) * desde * density
+    }
+}
+
+/** Entrada escalonada desde la izquierda. */
+@Composable
+fun Modifier.aparecer(retraso: Int): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(retraso.toLong())
+        a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f))
+    }
+    return this.graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        translationX = (1f - a.value) * -60f * density
+    }
+}
+
+/** Pantalla de bienvenida. */
+@Composable
+fun Bienvenida() {
+    val pal = LocalPal.current
+    var visible by remember { mutableStateOf(true) }
+    val alfa = remember { Animatable(1f) }
+    val zoom = remember { Animatable(0.4f) }
+    LaunchedEffect(Unit) {
+        zoom.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 200f))
+        delay(500)
+        alfa.animateTo(0f, tween(450))
+        visible = false
+    }
+    if (!visible) return
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = alfa.value }.background(pal.bg), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Rounded.Navigation, null, tint = pal.acento, modifier = Modifier.size(120.dp))
+            T("Evening Map", 40, true)
+        }
+    }
 }
 
 fun anguloGiro(tipo: Int): Float = when (tipo) {
@@ -195,6 +284,18 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
     }
     val pal = paleta(ui.tema, hora)
     val holder = remember { MapaHolder(ctx, vm) }
+
+    // El botón "Atrás" cierra lo que esté abierto en vez de salir de la app.
+    BackHandler(ui.panel != Panel.Ninguno || ui.soloMapa || ui.sugerencias.isNotEmpty() || ui.navegando || ui.destino != null) {
+        when {
+            ui.panel == Panel.Apps -> vm.panel(Panel.Ajustes)
+            ui.panel != Panel.Ninguno -> vm.panel(Panel.Ninguno)
+            ui.soloMapa -> vm.soloMapa(false)
+            ui.sugerencias.isNotEmpty() -> vm.sugerir("")
+            ui.navegando -> vm.aviso("Para terminar la ruta toca el botón rojo.")
+            else -> vm.limpiar()
+        }
+    }
 
     RutaTheme(pal) {
         Box(Modifier.fillMaxSize().background(pal.bg)) {
@@ -237,11 +338,13 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
                         .clip(RoundedCornerShape(20.dp))
                         .background(pal.vidrio)
                         .border(1.dp, pal.acento.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+                        .animateContentSize()
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
                     T(texto, 17, true)
                 }
             }
+            Bienvenida()
         }
     }
 }
@@ -259,10 +362,14 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
         if (ui.panel != Panel.Ninguno) {
             PanelActivo(vm, ui, onAcceso, Modifier.weight(1f))
         } else {
-            if (ui.navegando) TarjetaGiro(ui)
-            else if (!ui.soloMapa) TarjetaBusqueda(vm, ui, onVoz)
+            val ancho = if (horizontal) Modifier.widthIn(max = 440.dp) else Modifier.fillMaxWidth()
+            Box(ancho) {
+                if (ui.navegando) TarjetaGiro(ui)
+                else if (!ui.soloMapa) TarjetaBusqueda(vm, ui, onVoz)
+            }
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
                 Spacer(Modifier.weight(1f))
                 if (ui.soloMapa) {
                     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
@@ -273,8 +380,10 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                 }
             }
 
-            if (ui.navegando) BarraNav(vm, ui)
-            else if (!ui.soloMapa && ui.rutas.isNotEmpty()) HojaRuta(vm, ui)
+            Box(ancho) {
+                if (ui.navegando) BarraNav(vm, ui)
+                else if (!ui.soloMapa && ui.rutas.isNotEmpty()) HojaRuta(vm, ui)
+            }
         }
         if (!horizontal && !ui.soloMapa && !ui.navegando) Tabs(vm, ui)
     }
@@ -285,10 +394,12 @@ fun AvisosFlotantes(vm: AppVM, ui: Ui, modifier: Modifier) {
     val pal = LocalPal.current
     Column(modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ui.avisos.forEach { n ->
-            Tarjeta(Modifier.clickable { vm.cerrarAviso(n.id) }) {
-                T(n.app.uppercase(), 13, true, pal.acento)
-                if (n.titulo.isNotEmpty()) T(n.titulo, 20, true, maxLines = 2)
-                if (n.texto.isNotEmpty()) T(n.texto, 18, false, maxLines = 3)
+            key(n.id) {
+                Tarjeta(Modifier.clickable { vm.cerrarAviso(n.id) }) {
+                    T(n.app.uppercase(), 13, true, pal.acento)
+                    if (n.titulo.isNotEmpty()) T(n.titulo, 20, true, maxLines = 2)
+                    if (n.texto.isNotEmpty()) T(n.texto, 18, false, maxLines = 3)
+                }
             }
         }
     }
@@ -300,8 +411,17 @@ fun AvisosFlotantes(vm: AppVM, ui: Ui, modifier: Modifier) {
 fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
     val pal = LocalPal.current
     var texto by remember { mutableStateOf("") }
-    LaunchedEffect(ui.destino) { texto = "" }
+    val foco = LocalFocusManager.current
+    LaunchedEffect(ui.destino) {
+        texto = ""
+        foco.clearFocus()
+    }
     Tarjeta {
+        if (ui.destino == null && ui.sugerencias.isEmpty()) {
+            val h = java.time.LocalTime.now().hour
+            val saludo = if (h < 6 || h >= 19) "Buenas noches" else if (h < 12) "Buenos días" else "Buenas tardes"
+            T(saludo + (if (ui.nombre.isNotBlank()) ", " + ui.nombre else "") + " · ¿A dónde rodamos?", 16, true, pal.acento, Modifier.aparecer(150), maxLines = 1)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier
@@ -316,13 +436,20 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = texto,
-                    onValueChange = { texto = it },
+                    onValueChange = {
+                        if (it != texto) {
+                            texto = it
+                            vm.sugerir(it)
+                        }
+                    },
                     singleLine = true,
                     textStyle = TextStyle(color = pal.texto, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     cursorBrush = SolidColor(pal.acento),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.buscar(texto) }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onFocusChanged {
+                        if (it.isFocused && texto.isEmpty()) vm.mostrarRecientes()
+                    },
                     decorationBox = { campo ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (texto.isEmpty()) T("Buscar destino…", 20, false, pal.texto.copy(alpha = 0.55f))
@@ -331,17 +458,42 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
                     }
                 )
             }
+            if (texto.isNotEmpty()) {
+                Boton(Icons.Rounded.Close, "Borrar texto", { texto = ""; vm.sugerir("") }, tam = 52.dp)
+            }
             Boton(Icons.Rounded.Mic, "Buscar por voz", onVoz, activo = true)
         }
         if (ui.rodadaOn) T("Rodada: ${ui.paradas.size} parada(s). Busca otro lugar para añadir.", 15, true, pal.acento)
-        if (ui.buscando || ui.calculando) T(if (ui.buscando) "Buscando…" else "Calculando rutas…", 16, true, pal.acento)
+        if (ui.destino == null) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ui.favoritos.filter { it.nombre == "Casa" || it.nombre == "Trabajo" }.forEach { f ->
+                    Chip(f.nombre, true) { vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon)) }
+                }
+                Chip("Gasolina", false) { vm.buscarCercanos("amenity:fuel", "Gasolinera") }
+                Chip("Taller moto", false) { vm.buscarCercanos("shop:motorcycle", "Taller de motos") }
+                Chip("Comida", false) { vm.buscarCercanos("amenity:restaurant", "Restaurante") }
+                Chip("Hospital", false) { vm.buscarCercanos("amenity:hospital", "Hospital") }
+            }
+        }
+        if (ui.buscando || ui.calculando) {
+            T(if (ui.buscando) "Buscando…" else "Calculando rutas…", 16, true, pal.acento)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = pal.acento, trackColor = pal.chip)
+        }
         if (ui.sugerencias.isNotEmpty()) {
             Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                ui.sugerencias.forEach { l -> FilaLugar(l.nombre, l.detalle) { vm.elegirDestino(l) } }
+                ui.sugerencias.forEachIndexed { i, l ->
+                    key(l.nombre, l.lat, l.lon) {
+                        Box(Modifier.aparecer(i * 55)) { FilaLugar(l.nombre, l.detalle) { vm.elegirDestino(l) } }
+                    }
+                }
             }
         }
         val d = ui.destino
         if (d != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("= Casa", false) { vm.guardarComo("Casa") }
+                Chip("= Trabajo", false) { vm.guardarComo("Trabajo") }
+            }
             val esFav = ui.favoritos.any { Math.abs(it.lat - d.lat) < 1e-5 && Math.abs(it.lon - d.lon) < 1e-5 }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Place, contentDescription = null, tint = pal.acento)
@@ -386,11 +538,15 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
                 T(fmtMin(r.seg) + " · " + fmtKm(r.km), 30, true)
                 T("Llegas a las " + hora(System.currentTimeMillis() + (r.seg * 1000).toLong()), 17, false, pal.texto.copy(alpha = 0.8f))
             }
+            val latido = rememberInfiniteTransition(label = "ir")
+            val pulso by latido.animateFloat(1f, 1.08f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "pulso")
             Box(
                 Modifier
+                    .graphicsLayer { scaleX = pulso; scaleY = pulso }
                     .size(104.dp)
                     .clip(CircleShape)
-                    .background(pal.acento)
+                    .background(pal.primario)
+                    .border(4.dp, pal.acento, CircleShape)
                     .clickable(onClickLabel = "Iniciar ruta") { vm.empezar() },
                 contentAlignment = Alignment.Center
             ) {
@@ -405,6 +561,8 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
             Chip("Sin peajes", ui.sinPeajes) { vm.setSinPeajes(!ui.sinPeajes) }
             Chip("Sin tierra", ui.sinTierra) { vm.setSinTierra(!ui.sinTierra) }
             Chip(if (ui.rodadaOn) "Rodada: ${ui.paradas.size}" else "Rodada", ui.rodadaOn) { vm.panel(Panel.Grupo) }
+            Chip("Bloquear tramo", ui.tramoModo) { vm.toggleTramo() }
+            if (ui.tramos.isNotEmpty() || ui.bloqueos.isNotEmpty()) Chip("Quitar bloqueos", false) { vm.quitarBloqueos() }
             Chip("Detalles", false) { vm.panel(Panel.Detalles) }
         }
     }
@@ -419,6 +577,8 @@ fun TarjetaGiro(ui: Ui) {
     val m = r?.maniobras?.getOrNull(ui.sig)
     Tarjeta {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val giro by animateFloatAsState(if (m != null) anguloGiro(m.tipo) else 0f, spring(dampingRatio = 0.5f, stiffness = 200f), label = "giro")
+            val metros by animateIntAsState(ui.distSig.roundToInt(), tween(900), label = "metros")
             if (m != null && m.tipo in 4..6) {
                 Icon(Icons.Rounded.Place, contentDescription = null, tint = pal.acento, modifier = Modifier.size(72.dp))
             } else {
@@ -426,12 +586,15 @@ fun TarjetaGiro(ui: Ui) {
                     Icons.Rounded.ArrowUpward,
                     contentDescription = null,
                     tint = pal.acento,
-                    modifier = Modifier.size(72.dp).rotate(if (m != null) anguloGiro(m.tipo) else 0f)
+                    modifier = Modifier.size(72.dp).rotate(giro)
                 )
             }
             Column(Modifier.weight(1f)) {
-                T("En " + fmtD(ui.distSig), 36, true)
+                T("En " + fmtD(metros.toDouble()), 36, true)
                 T(m?.instruccion ?: "Sigue la ruta", 21, true, pal.texto.copy(alpha = 0.9f), maxLines = 2)
+                r?.maniobras?.getOrNull(ui.sig + 1)?.let { luego ->
+                    T("Luego: " + luego.instruccion, 14, false, pal.texto.copy(alpha = 0.65f), maxLines = 1)
+                }
             }
         }
     }
@@ -441,20 +604,44 @@ fun TarjetaGiro(ui: Ui) {
 fun BarraNav(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     val m by MediaBridge.estado.collectAsState()
+    val total = ui.rutas.getOrNull(ui.actual)?.km ?: 0.0
+    val avance by animateFloatAsState(if (total > 0) (1.0 - ui.restKm / total).toFloat().coerceIn(0f, 1f) else 0f, tween(900), label = "avance")
     Tarjeta {
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(pal.chip)) {
+            Box(Modifier.fillMaxWidth(avance).height(8.dp).background(pal.acento))
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                T(ui.velKmh.roundToInt().toString(), 52, true)
+                val vel by animateIntAsState(ui.velKmh.roundToInt(), tween(600), label = "vel")
+                T(vel.toString(), 52, true, if (ui.limiteVel > 0 && vel > ui.limiteVel) Color(0xFFFF5252) else pal.texto)
                 T("km/h", 15, true, pal.acento)
             }
             Column(Modifier.weight(1f)) {
                 T(fmtMin(ui.restSeg), 28, true)
                 T(fmtKm(ui.restKm) + " · " + hora(System.currentTimeMillis() + (ui.restSeg * 1000).toLong()), 16, false, pal.texto.copy(alpha = 0.85f), maxLines = 1)
             }
-            if (m.hay) {
+            if (m.hay || m.sonando) {
                 Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Pausar o reproducir", { MediaBridge.playPausa() }, tam = 72.dp)
             }
             Boton(Icons.Rounded.Stop, "Terminar ruta", { vm.detener() }, tam = 72.dp, fondo = Color(0xFFD93025), tinta = Color.White)
+        }
+    }
+}
+
+@Composable
+fun Velocimetro(ui: Ui) {
+    val pal = LocalPal.current
+    val vel by animateIntAsState(ui.velKmh.roundToInt(), tween(600), label = "velFlotante")
+    val pasado = ui.limiteVel > 0 && vel > ui.limiteVel
+    val borde by animateColorAsState(if (pasado) Color(0xFFFF5252) else pal.acento, tween(300), label = "velBorde")
+    Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+        Column(
+            Modifier.entrada().size(92.dp).clip(CircleShape).background(pal.vidrio).border(4.dp, borde, CircleShape),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            T(vel.toString(), 32, true)
+            T("km/h", 12, true, pal.acento)
         }
     }
 }
@@ -463,21 +650,31 @@ fun BarraNav(vm: AppVM, ui: Ui) {
 
 @Composable
 fun Controles(vm: AppVM, ui: Ui, holder: MapaHolder, conPestanas: Boolean) {
+    // Solo lo importante a la vista; lo demás sale con el botón "Más".
+    var mas by remember { mutableStateOf(false) }
     Column(
-        Modifier.verticalScroll(rememberScrollState()),
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Boton(Icons.Rounded.MyLocation, "Mi ubicación", { vm.centrar() }, activo = ui.siguiendo)
-        if (!ui.navegando) Boton(Icons.Rounded.Block, "Evitar calles", { vm.toggleEvitar() }, activo = ui.evitando)
-        Boton(Icons.Rounded.Warning, "Reportar peligro", { vm.panel(Panel.Peligros) })
-        Boton(Icons.Rounded.Groups, "Grupo y rodada", { vm.panel(Panel.Grupo) }, activo = ui.miembros.isNotEmpty() || ui.rodadaOn)
-        Boton(Icons.Rounded.Add, "Acercar", { holder.zoom(1) })
-        Boton(Icons.Rounded.Remove, "Alejar", { holder.zoom(-1) })
-        Boton(Icons.Rounded.VisibilityOff, "Mapa completo", { vm.soloMapa(true) })
+        Boton(Icons.Rounded.MyLocation, "Mi ubicación", { vm.centrar() }, activo = ui.siguiendo, modifier = Modifier.aparecer(0))
+        Boton(Icons.Rounded.Warning, "Reportar peligro", { vm.panel(Panel.Peligros) }, modifier = Modifier.aparecer(60))
+        if (ui.navegando) Boton(Icons.Rounded.Block, "Tramo cerrado adelante", { vm.bloquearAdelante() }, modifier = Modifier.aparecer(120))
+        Boton(if (mas) Icons.Rounded.Close else Icons.Rounded.MoreVert, "Más opciones", { mas = !mas }, activo = mas, modifier = Modifier.aparecer(180))
+        if (mas) {
+            if (!ui.navegando) Boton(Icons.Rounded.Block, "Evitar calles", { vm.toggleEvitar() }, activo = ui.evitando, modifier = Modifier.aparecer(0))
+            if (ui.rutas.isNotEmpty()) Boton(Icons.Rounded.Timeline, "Seleccionar tramo bloqueado", { vm.toggleTramo() }, activo = ui.tramoModo, modifier = Modifier.aparecer(40))
+            Boton(Icons.Rounded.Groups, "Grupo y rodada", { vm.panel(Panel.Grupo) }, activo = ui.miembros.isNotEmpty() || ui.rodadaOn, modifier = Modifier.aparecer(80))
+            Boton(Icons.Rounded.Add, "Acercar", { holder.zoom(1) }, modifier = Modifier.aparecer(120))
+            Boton(Icons.Rounded.Remove, "Alejar", { holder.zoom(-1) }, modifier = Modifier.aparecer(160))
+            Boton(Icons.Rounded.VisibilityOff, "Mapa completo", { vm.soloMapa(true) }, modifier = Modifier.aparecer(200))
+        }
         if (conPestanas) {
-            Boton(Icons.Rounded.MusicNote, "Música", { vm.panel(Panel.Musica) })
-            Boton(Icons.Rounded.Star, "Favoritos", { vm.panel(Panel.Favoritos) })
-            Boton(Icons.Rounded.Settings, "Ajustes", { vm.panel(Panel.Ajustes) })
+            Boton(Icons.Rounded.Groups, "Rodada", { vm.panel(Panel.Grupo) }, activo = ui.grupo.isNotBlank(), modifier = Modifier.aparecer(220))
+            Boton(Icons.Rounded.MusicNote, "Música", { vm.panel(Panel.Musica) }, modifier = Modifier.aparecer(240))
+            Boton(Icons.Rounded.Star, "Favoritos", { vm.panel(Panel.Favoritos) }, modifier = Modifier.aparecer(300))
+            Boton(Icons.Rounded.Settings, "Ajustes", { vm.panel(Panel.Ajustes) }, modifier = Modifier.aparecer(360))
         }
     }
 }
@@ -496,6 +693,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
     ) {
         Pestana(Icons.Rounded.Map, "Mapa", ui.panel == Panel.Ninguno, Modifier.weight(1f)) { vm.panel(Panel.Ninguno) }
         Pestana(Icons.Rounded.MusicNote, "Música", ui.panel == Panel.Musica, Modifier.weight(1f)) { vm.panel(Panel.Musica) }
+        Pestana(Icons.Rounded.Groups, if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", ui.panel == Panel.Grupo, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
         Pestana(Icons.Rounded.Star, "Favoritos", ui.panel == Panel.Favoritos, Modifier.weight(1f)) { vm.panel(Panel.Favoritos) }
         Pestana(Icons.Rounded.Settings, "Ajustes", ui.panel == Panel.Ajustes || ui.panel == Panel.Apps, Modifier.weight(1f)) { vm.panel(Panel.Ajustes) }
     }
@@ -504,16 +702,19 @@ fun Tabs(vm: AppVM, ui: Ui) {
 @Composable
 fun Pestana(icono: ImageVector, nombre: String, activa: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val pal = LocalPal.current
-    val color = if (activa) pal.acento else pal.texto.copy(alpha = 0.75f)
+    val color by animateColorAsState(if (activa) pal.acento else pal.texto.copy(alpha = 0.75f), tween(300), label = "pestana")
+    val tam by animateFloatAsState(if (activa) 1.25f else 1f, spring(Spring.DampingRatioHighBouncy), label = "pestanaTam")
+    val pildora by animateColorAsState(if (activa) pal.primario.copy(alpha = if (pal.oscuro) 0.55f else 0.25f) else Color.Transparent, tween(300), label = "pildora")
     Column(
         modifier
             .height(76.dp)
             .clip(RoundedCornerShape(18.dp))
+            .background(pildora)
             .clickable(onClickLabel = nombre, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icono, contentDescription = nombre, tint = color, modifier = Modifier.size(32.dp))
-        T(nombre, 14, true, color)
+        Icon(icono, contentDescription = nombre, tint = color, modifier = Modifier.size(32.dp).graphicsLayer { scaleX = tam; scaleY = tam })
+        T(nombre, 12, true, color, maxLines = 1)
     }
 }

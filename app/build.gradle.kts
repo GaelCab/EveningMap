@@ -9,19 +9,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.rutamoto"
+        applicationId = "com.eveningmap"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
-    }
-
-    signingConfigs {
-        getByName("debug") {
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
-        }
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+        versionName = "1.0"
     }
 
     buildTypes {
@@ -48,5 +40,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation("org.maplibre.gl:android-sdk:11.8.0")
 }

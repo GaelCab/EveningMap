@@ -38,7 +38,12 @@ data class Ui(
     val distSig: Double = 0.0,
     val restKm: Double = 0.0,
     val restSeg: Double = 0.0,
+    val recientes: List<Favorito> = emptyList(),
+    val limiteVel: Int = 0,
     val bloqueos: List<LatLon> = emptyList(),
+    val tramos: List<List<LatLon>> = emptyList(),
+    val tramoModo: Boolean = false,
+    val tramoA: LatLon? = null,
     val evitando: Boolean = false,
     val siguiendo: Boolean = true,
     val soloMapa: Boolean = false,
@@ -63,7 +68,9 @@ data class Ui(
     val colorIcono: Int = 0,
     val nombre: String = "",
     val grupo: String = "",
-    val dbUrl: String = "",
+    val grupoConectado: Boolean = false,
+    val codigoInvitado: String = "",
+    val rutasGuardadas: List<RutaGuardada> = emptyList(),
     val miembros: List<Miembro> = emptyList(),
     val peligros: List<Peligro> = emptyList(),
     val paradas: List<Lugar> = emptyList(),
@@ -93,11 +100,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             apps = prefs.apps,
             favoritos = prefs.favoritos,
             mapaTipo = prefs.mapaTipo,
+            rutasGuardadas = prefs.rutasGuardadas,
+            recientes = prefs.recientes,
+            limiteVel = prefs.limiteVel,
             icono = prefs.icono,
             colorIcono = prefs.colorIcono,
             nombre = prefs.nombre,
             grupo = prefs.grupo,
-            dbUrl = prefs.dbUrl,
             contactos = prefs.contactos,
             choqueOn = prefs.choqueOn,
             accesoAvisos = MediaBridge.tieneAcceso(app)
@@ -107,11 +116,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private var ubicacionActiva = false
     private var trabajoRuta: Job? = null
+    private var trabajoSugerir: Job? = null
+    private var ultAlertaVel = 0L
+    private val rezagados = HashSet<String>()
     private var trabajoAviso: Job? = null
     private var trabajoSeguir: Job? = null
     private var hablado = -1
     private var fuera = 0
     private var avisoId = 0L
+    private var indiceA = -1
+    private var tramoNuevo = false
     private var trabajoGrupo: Job? = null
     private var trabajoPeligros: Job? = null
     private var trabajoChoque: Job? = null
@@ -124,6 +138,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         habla.activo = prefs.voz
         viewModelScope.launch { Avisos.flujo.collect { onAvisoApp(it) } }
         detector.encender(prefs.choqueOn)
+        Nube.equipo = prefs.idEquipo
         arrancarGrupo()
         arrancarPeligros()
     }
@@ -171,6 +186,12 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(yo = p, velKmh = vel, rumbo = rum, centrarN = if (primera) it.centrarN + 1 else it.centrarN) }
         if (vel > 20f) ultVelAlta = System.currentTimeMillis()
         revisarPeligros(p)
+        val limite = _ui.value.limiteVel
+        if (limite > 0 && vel > limite && System.currentTimeMillis() - ultAlertaVel > 20_000) {
+            ultAlertaVel = System.currentTimeMillis()
+            habla.decir("Baja la velocidad.", interrumpir = false)
+            aviso("Vas a más de $limite km/h", 3000)
+        }
         if (_ui.value.navegando) avanzar()
     }
 
@@ -206,13 +227,86 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Búsqueda y destino ----------
+    /** Se llama con cada letra; espera una pausa corta antes de consultar. */
+    fun sugerir(q: String) {
+        trabajoSugerir?.cancel()
+        val t = q.trim()
+        if (t.length < 3) {
+            _ui.update { it.copy(sugerencias = emptyList()) }
+            return
+        }
+        // Primero tus favoritos que coincidan, al instante.
+        val favs = _ui.value.favoritos
+            .filter { it.nombre.contains(t, ignoreCase = true) }
+            .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") }
+        if (favs.isNotEmpty()) _ui.update { it.copy(sugerencias = favs) }
+        trabajoSugerir = viewModelScope.launch {
+            delay(400)
+            try {
+                val l = Net.sugerir(t, _ui.value.yo)
+                _ui.update { it.copy(sugerencias = (favs + l).take(8)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Sin sugerencias; la tecla de buscar sigue funcionando.
+            }
+        }
+    }
+
+    fun mostrarRecientes() {
+        val l = _ui.value.recientes.map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
+        _ui.update { it.copy(sugerencias = l) }
+    }
+
+    fun buscarCercanos(etiqueta: String, nombre: String) {
+        val y = _ui.value.yo
+        if (y == null) {
+            aviso("Todavía no tengo tu ubicación.")
+            return
+        }
+        trabajoSugerir?.cancel()
+        trabajoSugerir = viewModelScope.launch {
+            _ui.update { it.copy(buscando = true) }
+            try {
+                val l = Net.cercanos(etiqueta, y).map {
+                    it.copy(
+                        nombre = if (it.nombre == "Lugar") nombre else it.nombre,
+                        detalle = fmtD(dist(y, LatLon(it.lat, it.lon))) + " · " + it.detalle
+                    )
+                }
+                if (l.isEmpty()) aviso("No encontré $nombre cerca.")
+                _ui.update { it.copy(sugerencias = l) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aviso("No pude buscar. Revisa tu internet.")
+            } finally {
+                _ui.update { it.copy(buscando = false) }
+            }
+        }
+    }
+
     fun buscar(q: String, elegirPrimero: Boolean = false) {
+        trabajoSugerir?.cancel()
         val t = q.trim()
         if (t.isEmpty()) return
+        val coords = Regex("""^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$""").find(t)
+        if (coords != null) {
+            val (la, lo) = coords.destructured
+            elegirDestino(Lugar("Coordenadas", la.toDouble(), lo.toDouble()))
+            return
+        }
         viewModelScope.launch {
             _ui.update { it.copy(buscando = true) }
             try {
-                val l = Net.buscar(t, _ui.value.yo)
+                var l = try {
+                    Net.buscar(t, _ui.value.yo)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                if (l.isEmpty()) l = Net.sugerir(t, _ui.value.yo)
                 if (l.isEmpty()) aviso("No encontré ese lugar. Agrega colonia o ciudad.")
                 if (elegirPrimero && l.isNotEmpty()) elegirDestino(l.first())
                 else _ui.update { it.copy(sugerencias = l) }
@@ -227,6 +321,12 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun elegirDestino(l: Lugar) {
+        trabajoSugerir?.cancel()
+        val recientes = (listOf(Favorito(l.nombre, l.lat, l.lon)) + _ui.value.recientes)
+            .distinctBy { it.nombre + "%.4f,%.4f".format(it.lat, it.lon) }
+            .take(6)
+        prefs.recientes = recientes
+        _ui.update { it.copy(recientes = recientes) }
         _ui.update {
             val ps = if (it.rodadaOn) it.paradas + l else emptyList()
             it.copy(destino = l, paradas = ps, sugerencias = emptyList(), panel = Panel.Ninguno, soloMapa = false)
@@ -249,7 +349,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(calculando = true) }
             try {
                 val vias = s.paradas.dropLast(1).map { LatLon(it.lat, it.lon) }
-                val r = Net.rutas(o, LatLon(d.lat, d.lon), s.bloqueos, opciones(), vias)
+                val r = Net.rutas(o, LatLon(d.lat, d.lon), excluidos(s), opciones(), vias)
+                tramoNuevo = false
                 hablado = -1
                 fuera = 0
                 _ui.update { it.copy(rutas = r.rutas, actual = 0, sig = 1, calculando = false, ajusteN = it.ajusteN + 1) }
@@ -258,12 +359,18 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(calculando = false) }
-                aviso(if (s.bloqueos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
+                if (tramoNuevo) {
+                    tramoNuevo = false
+                    _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
+                    aviso("No hay otra ruta sin ese tramo. Lo quité.", 6000)
+                } else aviso(if (s.bloqueos.isNotEmpty() || s.tramos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
             }
         }
     }
 
     fun elegirRuta(i: Int) {
+        indiceA = -1
+        _ui.update { it.copy(tramoA = null) }
         hablado = -1
         _ui.update { it.copy(actual = i, sig = 1) }
     }
@@ -272,7 +379,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         detener()
         trabajoRuta?.cancel()
         _ui.update {
-            it.copy(destino = null, paradas = emptyList(), rutas = emptyList(), actual = 0, sugerencias = emptyList(), calculando = false, panel = Panel.Ninguno)
+            it.copy(destino = null, tramoModo = false, tramoA = null, paradas = emptyList(), rutas = emptyList(), actual = 0, sugerencias = emptyList(), calculando = false, panel = Panel.Ninguno)
         }
         centrar()
     }
@@ -317,11 +424,20 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val y = s.yo ?: return
         val m = r.maniobras
         if (m.isEmpty() || r.pts.isEmpty()) return
-        if (dist(y, r.pts.last()) < 30) {
+        if (s.paradas.size <= 1 && dist(y, r.pts.last()) < 30) {
             habla.decir("Has llegado a tu destino.")
             aviso("Llegaste a tu destino.")
             detener()
             return
+        }
+        // Al pasar por una parada se quita, para que un recálculo no te regrese a ella.
+        if (s.paradas.size > 1) {
+            val pa = s.paradas.first()
+            if (dist(y, LatLon(pa.lat, pa.lon)) < 60) {
+                _ui.update { it.copy(paradas = it.paradas.drop(1)) }
+                habla.decir("Llegaste a la parada ${pa.nombre}", interrumpir = false)
+                aviso("Parada alcanzada: ${pa.nombre}")
+            }
         }
         var sig = s.sig.coerceIn(0, m.size - 1)
         while (sig < m.size - 1 && dist(y, puntoDe(r, m[sig])) < 35) sig++
@@ -378,6 +494,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(panel = Panel.Ninguno) }
             return
         }
+        if (s.tramoModo) {
+            marcarTramo(p)
+            return
+        }
         if (s.evitando) {
             bloquear(p)
             return
@@ -387,12 +507,15 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun toqueLinea(i: Int, p: LatLon) {
-        if (_ui.value.evitando) bloquear(p) else elegirRuta(i)
+        if (_ui.value.tramoModo) {
+            if (i == _ui.value.actual) marcarTramo(p) else elegirRuta(i)
+        } else if (_ui.value.evitando) bloquear(p) else elegirRuta(i)
     }
 
     fun toggleEvitar() {
         val v = !_ui.value.evitando
-        _ui.update { it.copy(evitando = v) }
+        indiceA = -1
+        _ui.update { it.copy(evitando = v, tramoModo = false, tramoA = null) }
         aviso(if (v) "Toca una calle del mapa para evitarla. Toca un punto rojo para quitarlo." else "Modo evitar apagado.", if (v) 6000 else 2500)
     }
 
@@ -401,13 +524,107 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (_ui.value.destino != null) calcular()
     }
 
+    // ---------- Tramos bloqueados ----------
+    fun toggleTramo() {
+        val v = !_ui.value.tramoModo
+        if (v && _ui.value.rutas.isEmpty()) {
+            aviso("Primero elige un destino para tener una ruta.")
+            return
+        }
+        indiceA = -1
+        _ui.update { it.copy(tramoModo = v, tramoA = null, evitando = false) }
+        aviso(if (v) "Toca sobre la ruta donde EMPIEZA el tramo bloqueado." else "Selección de tramo cancelada.", if (v) 6000 else 2500)
+    }
+
+    private fun marcarTramo(p: LatLon) {
+        val r = _ui.value.rutas.getOrNull(_ui.value.actual) ?: return
+        val i = r.pts.indices.minByOrNull { dist(p, r.pts[it]) } ?: return
+        if (distRuta(p, r.pts) > 200) {
+            aviso("Toca más cerca de la línea de la ruta.")
+            return
+        }
+        if (indiceA < 0 || indiceA >= r.pts.size) {
+            indiceA = i
+            _ui.update { it.copy(tramoA = r.pts[i]) }
+            aviso("Ahora toca donde TERMINA el tramo.", 6000)
+            return
+        }
+        val desde = min(indiceA, i)
+        val hasta = max(indiceA, i)
+        indiceA = -1
+        _ui.update { it.copy(tramoA = null) }
+        if (desde == hasta) {
+            aviso("El tramo es muy corto. Marca dos puntos más separados.")
+            return
+        }
+        agregarTramo(r.pts.subList(desde, hasta + 1).toList())
+    }
+
+    /** Mientras navegas: bloquea de 60 a 460 m adelante y busca otro camino. */
+    fun bloquearAdelante() {
+        val s = _ui.value
+        val r = s.rutas.getOrNull(s.actual) ?: return
+        val y = s.yo ?: return
+        var i = r.pts.indices.minByOrNull { dist(y, r.pts[it]) } ?: return
+        val tramo = ArrayList<LatLon>()
+        var recorrido = 0.0
+        while (i < r.pts.size - 1 && recorrido < 460) {
+            val a = r.pts[i]
+            val b = r.pts[i + 1]
+            val largo = dist(a, b)
+            val pasos = max(1, (largo / 20).toInt())
+            for (k in 1..pasos) {
+                val f = k.toDouble() / pasos
+                val d = recorrido + largo * f
+                if (d in 60.0..460.0) tramo.add(LatLon(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f))
+            }
+            recorrido += largo
+            i++
+        }
+        if (tramo.size < 2) {
+            aviso("Ya no queda tramo por delante para bloquear.")
+            return
+        }
+        habla.decir("Tramo bloqueado. Buscando otro camino.")
+        agregarTramo(tramo)
+    }
+
+    private fun agregarTramo(t: List<LatLon>) {
+        tramoNuevo = true
+        _ui.update { it.copy(tramos = it.tramos + listOf(t), tramoModo = false, tramoA = null) }
+        aviso("Recalculando sin ese tramo…")
+        calcular()
+    }
+
+    /** Puntos repartidos a lo largo de cada tramo para que el servidor lo omita (máximo 48). */
+    private fun excluidos(s: Ui): List<LatLon> {
+        val out = ArrayList<LatLon>(s.bloqueos)
+        for (t in s.tramos.asReversed()) {
+            var total = 0.0
+            for (i in 1 until t.size) total += dist(t[i - 1], t[i])
+            val cada = max(60.0, total / 12)
+            var meta = min(cada / 2, total / 2)
+            var acum = 0.0
+            for (i in 1 until t.size) {
+                val largo = dist(t[i - 1], t[i])
+                while (largo > 0 && meta <= acum + largo && meta < total) {
+                    val f = (meta - acum) / largo
+                    out.add(LatLon(t[i - 1].lat + (t[i].lat - t[i - 1].lat) * f, t[i - 1].lon + (t[i].lon - t[i - 1].lon) * f))
+                    meta += cada
+                }
+                acum += largo
+            }
+        }
+        return out.take(48)
+    }
+
     fun quitarBloqueo(i: Int) {
         _ui.update { s -> s.copy(bloqueos = s.bloqueos.filterIndexed { idx, _ -> idx != i }) }
         if (_ui.value.destino != null) calcular()
     }
 
     fun quitarBloqueos() {
-        _ui.update { it.copy(bloqueos = emptyList()) }
+        _ui.update { it.copy(bloqueos = emptyList(), tramos = emptyList()) }
         if (_ui.value.destino != null) calcular()
     }
 
@@ -474,6 +691,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         onAvisoApp(Aviso("Aviso de prueba", "Así se ven los avisos", "Llegarán solo de las apps que elijas."))
     }
 
+    fun setLimiteVel(v: Int) {
+        prefs.limiteVel = v
+        _ui.update { it.copy(limiteVel = v) }
+    }
+
     fun setMapaTipo(t: String) {
         prefs.mapaTipo = t
         _ui.update { it.copy(mapaTipo = t) }
@@ -498,6 +720,67 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun enviarMensaje(texto: String) {
+        val s = _ui.value
+        if (s.grupo.isBlank()) return
+        viewModelScope.launch {
+            try {
+                Nube.enviarMensaje(s.grupo, s.nombre, texto)
+                aviso("Enviado: $texto", 2500)
+            } catch (e: Exception) {
+                aviso("No se envió. Revisa internet.")
+            }
+        }
+    }
+
+    fun mantenerMapa(p: LatLon) {
+        val s = _ui.value
+        if (s.navegando || s.panel != Panel.Ninguno || s.tramoModo || s.evitando) return
+        elegirDestino(Lugar("Punto en el mapa", p.lat, p.lon))
+    }
+
+    fun guardarComo(etiqueta: String) {
+        val d = _ui.value.destino ?: return
+        val nuevos = _ui.value.favoritos.filter { it.nombre != etiqueta } + Favorito(etiqueta, d.lat, d.lon)
+        prefs.favoritos = nuevos
+        _ui.update { it.copy(favoritos = nuevos) }
+        aviso("Guardado como $etiqueta.", 2500)
+    }
+
+    fun guardarRuta() {
+        val ps = _ui.value.paradas.ifEmpty { listOfNotNull(_ui.value.destino) }
+        if (ps.isEmpty()) return
+        val nombre = if (ps.size == 1) ps.last().nombre else "${ps.first().nombre} → ${ps.last().nombre}"
+        val nueva = RutaGuardada(nombre, ps.map { Favorito(it.nombre, it.lat, it.lon) })
+        val lista = (listOf(nueva) + _ui.value.rutasGuardadas.filter { it.nombre != nombre }).take(15)
+        prefs.rutasGuardadas = lista
+        _ui.update { it.copy(rutasGuardadas = lista) }
+        aviso("Ruta guardada.", 2500)
+    }
+
+    fun cargarRuta(i: Int) {
+        val r = _ui.value.rutasGuardadas.getOrNull(i) ?: return
+        val ps = r.paradas.map { Lugar(it.nombre, it.lat, it.lon) }
+        if (ps.isEmpty()) return
+        detener()
+        _ui.update { it.copy(rodadaOn = true, paradas = ps, destino = ps.last(), panel = Panel.Ninguno, soloMapa = false) }
+        calcular()
+    }
+
+    fun borrarRuta(i: Int) {
+        val lista = _ui.value.rutasGuardadas.filterIndexed { k, _ -> k != i }
+        prefs.rutasGuardadas = lista
+        _ui.update { it.copy(rutasGuardadas = lista) }
+    }
+
+    fun subirParada(i: Int) {
+        if (i <= 0 || i >= _ui.value.paradas.size) return
+        val l = _ui.value.paradas.toMutableList()
+        l[i] = l[i - 1].also { l[i - 1] = l[i] }
+        _ui.update { it.copy(paradas = l, destino = l.last()) }
+        calcular()
+    }
+
     fun quitarParada(i: Int) {
         val nuevas = _ui.value.paradas.filterIndexed { idx, _ -> idx != i }
         if (nuevas.isEmpty()) {
@@ -512,13 +795,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val lista = if (s.paradas.isNotEmpty()) s.paradas else listOfNotNull(s.destino)
         if (lista.isEmpty()) { aviso("Primero elige un destino."); return }
-        if (s.grupo.isBlank() || s.dbUrl.isBlank()) { aviso("Primero entra a un grupo."); return }
+        if (s.grupo.isBlank()) { aviso("Primero crea o entra a una rodada."); return }
         viewModelScope.launch {
             try {
-                Nube.compartirRuta(s.dbUrl, s.grupo, s.nombre.ifBlank { "Alguien" }, lista)
+                Nube.compartirRuta(s.grupo, s.nombre.ifBlank { "Alguien" }, lista)
                 aviso("Ruta enviada al grupo.")
             } catch (e: Exception) {
-                aviso("No pude enviar la ruta. Revisa internet y el servidor.")
+                aviso("No pude enviar la ruta. Revisa internet.")
             }
         }
     }
@@ -536,63 +819,106 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Grupo ----------
-    fun guardarGrupo(nombre: String, grupo: String, db: String) {
-        val n = nombre.trim()
-        val g = grupo.trim()
-        val d = db.trim().trimEnd('/')
-        if (n.isBlank() || g.isBlank() || !d.startsWith("https://")) {
-            aviso("Escribe tu nombre, el código del grupo y la dirección del servidor (https://…).", 6000)
+    fun guardarGrupo(nombre: String, grupo: String) {
+        // Sin nombre también se puede entrar: se pone uno automático.
+        val n = nombre.trim().ifBlank { "Moto " + prefs.idEquipo.take(3).uppercase() }
+        val g = grupo.uppercase().filter { it.isLetterOrDigit() }
+        if (g.length < 6) {
+            aviso("El código debe tener al menos 6 letras o números.")
             return
         }
         val anterior = _ui.value
         if (anterior.grupo.isNotBlank() && (anterior.grupo != g || anterior.nombre != n)) {
-            viewModelScope.launch { Nube.salir(anterior.dbUrl, anterior.grupo, anterior.nombre) }
+            viewModelScope.launch { Nube.salir(anterior.grupo, anterior.nombre) }
         }
-        prefs.nombre = n; prefs.grupo = g; prefs.dbUrl = d
-        _ui.update { it.copy(nombre = n, grupo = g, dbUrl = d) }
-        rutaVista = -1L
+        prefs.nombre = n
+        prefs.grupo = g
+        _ui.update { it.copy(nombre = n, grupo = g, miembros = emptyList(), codigoInvitado = "") }
         arrancarGrupo()
-        arrancarPeligros()
-        aviso("Entraste al grupo $g.")
+        aviso("Entraste a la rodada $g.")
     }
+
+    private fun codigoEn(texto: String): String? {
+        val t = texto.uppercase()
+        Regex("""C[ÓO]DIGO:?\s*([A-Z0-9]{6,12})""").find(t)?.let { return it.groupValues[1] }
+        val solo = t.trim()
+        return if (Regex("[A-Z0-9]{6,12}").matches(solo)) solo else null
+    }
+
+    /** Une con lo que haya copiado: el mensaje completo de invitación o solo el código. */
+    fun unirConTexto(nombre: String, texto: String) {
+        val c = codigoEn(texto)
+        if (c == null) aviso("No encontré un código. Copia el mensaje de invitación y vuelve a tocar.", 6000)
+        else guardarGrupo(nombre, c)
+    }
+
+    /** Alguien compartió la invitación hacia la app: se muestra lista para unirse con un toque. */
+    fun recibirInvitacion(texto: String) {
+        val c = codigoEn(texto) ?: return
+        _ui.update { it.copy(codigoInvitado = c, panel = Panel.Grupo, soloMapa = false) }
+    }
+
+    fun crearGrupo(nombre: String) = guardarGrupo(nombre, Cifrado.nuevoCodigo())
 
     fun salirGrupo() {
         val s = _ui.value
         trabajoGrupo?.cancel()
-        if (s.grupo.isNotBlank()) viewModelScope.launch { Nube.salir(s.dbUrl, s.grupo, s.nombre) }
+        if (s.grupo.isNotBlank()) viewModelScope.launch { Nube.salir(s.grupo, s.nombre) }
         prefs.grupo = ""
-        _ui.update { it.copy(grupo = "", miembros = emptyList(), rutaComp = null) }
-        aviso("Saliste del grupo.")
+        _ui.update { it.copy(grupo = "", miembros = emptyList(), rutaComp = null, grupoConectado = false) }
+        aviso("Saliste de la rodada.")
     }
 
     private fun arrancarGrupo() {
         trabajoGrupo?.cancel()
         val s0 = _ui.value
-        if (s0.grupo.isBlank() || s0.dbUrl.isBlank() || s0.nombre.isBlank()) return
+        if (s0.grupo.isBlank() || s0.nombre.isBlank()) return
+        // Solo se ofrecen rutas compartidas desde los últimos 10 minutos.
+        rutaVista = System.currentTimeMillis() - 600_000
         trabajoGrupo = viewModelScope.launch {
+            var vuelta = 0
             while (true) {
                 val s = _ui.value
                 try {
-                    s.yo?.let { Nube.publicarPos(s.dbUrl, s.grupo, Miembro(s.nombre, it.lat, it.lon, s.velKmh.toDouble(), 0)) }
-                    val (ms, maxT, ruta) = Nube.leerGrupo(s.dbUrl, s.grupo)
+                    val y = s.yo
+                    if (y != null && vuelta % 3 == 0) {
+                        Nube.publicarPos(s.grupo, Miembro(s.nombre, y.lat, y.lon, s.velKmh.toDouble(), 0))
+                    }
+                    val (ms, ruta) = Nube.leerGrupo(s.grupo)
                     val mios = Nube.clave(s.nombre)
-                    val vivos = ms.filter { Nube.clave(it.nombre) != mios && maxT - it.t < 120_000 }
-                    _ui.update { it.copy(miembros = vivos) }
-                    if (ruta != null) {
-                        if (rutaVista == -1L) rutaVista = ruta.t
-                        else if (ruta.t > rutaVista) {
-                            rutaVista = ruta.t
-                            if (Nube.clave(ruta.de) != mios) {
-                                _ui.update { it.copy(rutaComp = ruta) }
-                                habla.decir("${ruta.de} compartió una ruta", interrumpir = false, forzar = true)
-                            }
+                    val ahora = System.currentTimeMillis()
+                    val vivos = ms.filter { it.id != Nube.miClave(s.nombre) && ahora - it.t < 180_000 }.sortedBy { it.nombre }
+                    _ui.update { it.copy(miembros = vivos, grupoConectado = Nube.conectado) }
+                    var msg = Nube.siguienteMensaje()
+                    while (msg != null) {
+                        val (de, texto) = msg
+                        if (Nube.clave(de) != mios) {
+                            aviso("$de: $texto", 8000)
+                            habla.decir("$de dice: $texto", interrumpir = false, forzar = true)
                         }
-                    } else if (rutaVista == -1L) rutaVista = 0L
+                        msg = Nube.siguienteMensaje()
+                    }
+                    if (y != null) vivos.forEach {
+                        val d = dist(y, LatLon(it.lat, it.lon))
+                        if (d > 1500 && rezagados.add(it.nombre)) {
+                            aviso("${it.nombre} está a ${fmtD(d)} de ti", 6000)
+                            habla.decir("${it.nombre} se está separando", interrumpir = false)
+                        } else if (d < 1000) rezagados.remove(it.nombre)
+                    }
+                    if (ruta != null && ruta.t > rutaVista) {
+                        rutaVista = ruta.t
+                        if (Nube.clave(ruta.de) != mios) {
+                            _ui.update { it.copy(rutaComp = ruta) }
+                            habla.decir("${ruta.de} compartió una ruta", interrumpir = false, forzar = true)
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    _ui.update { it.copy(grupoConectado = false) }
                 }
-                delay(5000)
+                vuelta++
+                delay(2000)
             }
         }
     }
@@ -602,13 +928,12 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val y = s.yo
         if (y == null) { aviso("Todavía no tengo tu ubicación."); return }
-        if (s.dbUrl.isBlank()) { aviso("Primero escribe la dirección del servidor en Grupo.", 6000); return }
         val local = Peligro("local" + System.currentTimeMillis(), tipo, y.lat, y.lon, System.currentTimeMillis())
         peligrosAvisados.add(local.id)
         _ui.update { it.copy(peligros = it.peligros + local, panel = Panel.Ninguno) }
         viewModelScope.launch {
             try {
-                Nube.reportar(s.dbUrl, tipo, y.lat, y.lon)
+                Nube.reportar(tipo, y.lat, y.lon)
                 aviso("Reporte enviado: $tipo.")
             } catch (e: Exception) {
                 aviso("No se pudo enviar el reporte. Revisa internet.")
@@ -618,19 +943,24 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private fun arrancarPeligros() {
         trabajoPeligros?.cancel()
-        if (_ui.value.dbUrl.isBlank()) return
         trabajoPeligros = viewModelScope.launch {
             while (true) {
-                val db = _ui.value.dbUrl
-                if (db.isBlank()) break
-                try {
-                    val lista = Nube.leerPeligros(db)
-                    _ui.update { it.copy(peligros = lista) }
+                val y = _ui.value.yo
+                if (y != null) try {
+                    val lista = Nube.leerPeligros(y.lat, y.lon)
+                    // Conserva tus reportes locales hasta que lleguen los del servidor.
+                    _ui.update { s ->
+                        val propios = s.peligros.filter { p ->
+                            p.id.startsWith("local") && lista.none { it.tipo == p.tipo && dist(LatLon(it.lat, it.lon), LatLon(p.lat, p.lon)) < 20 }
+                        }
+                        val nueva = lista + propios
+                        if (nueva.map { it.id }.toSet() == s.peligros.map { it.id }.toSet()) s else s.copy(peligros = nueva)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                 }
-                delay(60_000)
+                delay(8000)
             }
         }
     }
@@ -715,7 +1045,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val loc = s.yo
         val enlace = if (loc != null) "https://maps.google.com/?q=${loc.lat},${loc.lon}" else "ubicacion no disponible"
         val quien = s.nombre.ifBlank { "Un motociclista" }
-        val texto = "ALERTA RutaMoto: $quien tuvo un posible choque. Ubicacion: $enlace. Intenta llamarle."
+        val texto = "ALERTA Evening Map: $quien tuvo un posible choque. Ubicacion: $enlace. Intenta llamarle."
         var enviados = 0
         try {
             val sms = android.telephony.SmsManager.getDefault()

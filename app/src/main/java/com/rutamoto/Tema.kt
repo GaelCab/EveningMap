@@ -13,7 +13,11 @@ data class Pal(
     val vidrio: Color,
     val panel: Color,
     val chip: Color,
+    /** Color de los botones principales. */
+    val primario: Color,
+    /** Color de los toques: íconos, títulos y barras. */
     val acento: Color,
+    /** Texto e íconos encima del color principal. */
     val sobre: Color,
     val texto: Color,
     val ruta: Color,
@@ -21,31 +25,33 @@ data class Pal(
     val oscuro: Boolean
 )
 
-/** Modo oscuro: Catalina Blue, Absolute Zero, Button Blue, Cetacean Blue y Vodka. */
+/** Modo oscuro: negro y azul cobalto con toques verde lima. */
 val PalOscura = Pal(
-    bg = Color(0xFF020D2F),
-    vidrio = Color(0xEB020D2F),
-    panel = Color(0xFF02194D),
-    chip = Color(0xFF032C7D),
-    acento = Color(0xFF1D97F1),
-    sobre = Color(0xFF020D2F),
-    texto = Color(0xFFC4C7F2),
-    ruta = Color(0xFF1D97F1),
-    ruta2 = Color(0xFF8E94D6),
+    bg = Color(0xFF000000),
+    vidrio = Color(0xEE050507),
+    panel = Color(0xFF0A0F1F),
+    chip = Color(0xFF10214D),
+    primario = Color(0xFF0047AB),
+    acento = Color(0xFFB6FF2E),
+    sobre = Color(0xFFFFFFFF),
+    texto = Color(0xFFF2F5FF),
+    ruta = Color(0xFF1F62E0),
+    ruta2 = Color(0xFF5A6480),
     oscuro = true
 )
 
-/** Modo claro: Midnight Indigo y Vanilla. */
+/** Modo claro: blanco y cian con toques naranja. */
 val PalClara = Pal(
-    bg = Color(0xFFEEEBDA),
-    vidrio = Color(0xF2F8F6EA),
-    panel = Color(0xFFF8F6EA),
-    chip = Color(0xFFE2DEC8),
-    acento = Color(0xFF282B4A),
-    sobre = Color(0xFFEEEBDA),
-    texto = Color(0xFF282B4A),
-    ruta = Color(0xFF282B4A),
-    ruta2 = Color(0xFF9A9784),
+    bg = Color(0xFFFFFFFF),
+    vidrio = Color(0xF5FFFFFF),
+    panel = Color(0xFFFFFFFF),
+    chip = Color(0xFFE0F7FA),
+    primario = Color(0xFF00BCD4),
+    acento = Color(0xFFF26A00),
+    sobre = Color(0xFF00252B),
+    texto = Color(0xFF102027),
+    ruta = Color(0xFF00ACC1),
+    ruta2 = Color(0xFF90A4AE),
     oscuro = false
 )
 
@@ -64,10 +70,10 @@ fun paleta(tema: String, hora: Int): Pal = when (tema) {
 fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
     val esquema = if (pal.oscuro) {
         darkColorScheme(
-            primary = pal.acento,
+            primary = pal.primario,
             onPrimary = pal.sobre,
             secondary = pal.acento,
-            onSecondary = pal.sobre,
+            onSecondary = pal.bg,
             background = pal.bg,
             onBackground = pal.texto,
             surface = pal.panel,
@@ -78,10 +84,10 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
         )
     } else {
         lightColorScheme(
-            primary = pal.acento,
+            primary = pal.primario,
             onPrimary = pal.sobre,
             secondary = pal.acento,
-            onSecondary = pal.sobre,
+            onSecondary = pal.bg,
             background = pal.bg,
             onBackground = pal.texto,
             surface = pal.panel,

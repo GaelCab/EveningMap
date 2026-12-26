@@ -14,7 +14,7 @@ data class OpcionesRuta(val sinAutopistas: Boolean, val sinPeajes: Boolean, val 
 data class ResultadoRutas(val rutas: List<Ruta>, val nota: String?)
 
 object Net {
-    private const val UA = "RutaMoto/1.0 (app personal de navegacion)"
+    private const val UA = "EveningMap/1.0 (app personal de navegacion)"
 
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -48,6 +48,36 @@ object Net {
                 o.getString("lon").toDouble(),
                 nombre.substringAfter(",", "").trim()
             )
+        }
+    }
+
+    /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
+    suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
+        var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
+        if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
+        lugares(get(url))
+    }
+
+    /** Lugares de una categoría (gasolineras, talleres…) alrededor de ti, del más cercano al más lejano. */
+    suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> = withContext(Dispatchers.IO) {
+        val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=10&osm_tag=" +
+            URLEncoder.encode(etiqueta, "UTF-8")
+        lugares(get(url)).sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
+    }
+
+    private fun lugares(json: String): List<Lugar> {
+        val a = JSONObject(json).getJSONArray("features")
+        return (0 until a.length()).map {
+            val f = a.getJSONObject(it)
+            val p = f.getJSONObject("properties")
+            val c = f.getJSONObject("geometry").getJSONArray("coordinates")
+            val calle = listOf(p.optString("street"), p.optString("housenumber")).filter { s -> s.isNotBlank() }.joinToString(" ")
+            val nombre = p.optString("name").ifBlank { calle }.ifBlank { p.optString("city") }
+            val detalle = listOf(calle, p.optString("district"), p.optString("city"), p.optString("state"), p.optString("country"))
+                .filter { s -> s.isNotBlank() && s != nombre }
+                .distinct()
+                .joinToString(", ")
+            Lugar(nombre.ifBlank { "Lugar" }, c.getDouble(1), c.getDouble(0), detalle)
         }
     }
 

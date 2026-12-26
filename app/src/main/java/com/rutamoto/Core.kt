@@ -21,6 +21,8 @@ data class Lugar(val nombre: String, val lat: Double, val lon: Double, val detal
 
 data class Favorito(val nombre: String, val lat: Double, val lon: Double)
 
+data class RutaGuardada(val nombre: String, val paradas: List<Favorito>)
+
 data class Maniobra(
     val instruccion: String,
     val verbal: String,
@@ -135,6 +137,55 @@ class Prefs(ctx: Context) {
             p.edit().putString("favs", a.toString()).apply()
         }
 
+    var limiteVel: Int
+        get() = p.getInt("limiteVel", 0)
+        set(v) { p.edit().putInt("limiteVel", v).apply() }
+
+    var recientes: List<Favorito>
+        get() = try {
+            val a = JSONArray(p.getString("recientes", "[]"))
+            (0 until a.length()).map {
+                val o = a.getJSONObject(it)
+                Favorito(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) {
+            val a = JSONArray()
+            v.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+            p.edit().putString("recientes", a.toString()).apply()
+        }
+
+    var rutasGuardadas: List<RutaGuardada>
+        get() = try {
+            val a = JSONArray(p.getString("rutas", "[]"))
+            (0 until a.length()).map {
+                val o = a.getJSONObject(it)
+                val ps = o.getJSONArray("p")
+                RutaGuardada(o.getString("n"), (0 until ps.length()).map { k ->
+                    val q = ps.getJSONObject(k)
+                    Favorito(q.getString("n"), q.getDouble("lat"), q.getDouble("lon"))
+                })
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) {
+            val a = JSONArray()
+            v.forEach { r ->
+                val ps = JSONArray()
+                r.paradas.forEach { ps.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+                a.put(JSONObject().put("n", r.nombre).put("p", ps))
+            }
+            p.edit().putString("rutas", a.toString()).apply()
+        }
+
+    /** Identificador al azar de este teléfono, para que dos personas con el mismo nombre no se pisen. */
+    val idEquipo: String
+        get() = p.getString("idEquipo", null)
+            ?: java.util.UUID.randomUUID().toString().take(6).also { p.edit().putString("idEquipo", it).apply() }
+
     var mapaTipo: String
         get() = p.getString("mapaTipo", "relieve") ?: "relieve"
         set(v) { p.edit().putString("mapaTipo", v).apply() }
@@ -154,10 +205,6 @@ class Prefs(ctx: Context) {
     var grupo: String
         get() = p.getString("grupo", "") ?: ""
         set(v) { p.edit().putString("grupo", v).apply() }
-
-    var dbUrl: String
-        get() = p.getString("dbUrl", "") ?: ""
-        set(v) { p.edit().putString("dbUrl", v).apply() }
 
     var choqueOn: Boolean
         get() = p.getBoolean("choqueOn", false)
