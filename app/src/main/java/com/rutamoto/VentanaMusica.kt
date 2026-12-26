@@ -83,7 +83,9 @@ import kotlin.math.roundToInt
 @Composable
 fun VentanaMusica(vm: AppVM, ui: Ui, visible: Boolean, onAcceso: () -> Unit) {
     val horizontal = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var chica by rememberSaveable { mutableStateOf(false) }
+    // En horizontal o con una ruta en pantalla empieza como burbuja para no tapar.
+    var elegida by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val chica = elegida ?: (horizontal || ui.destino != null)
     var x by rememberSaveable { mutableFloatStateOf(0f) }
     var y by rememberSaveable { mutableFloatStateOf(0f) }
     var medida by remember { mutableStateOf(IntSize.Zero) }
@@ -91,19 +93,22 @@ fun VentanaMusica(vm: AppVM, ui: Ui, visible: Boolean, onAcceso: () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
         val d = LocalDensity.current
-        val maxX = (constraints.maxWidth - medida.width).coerceAtLeast(0).toFloat()
+        val libre = (constraints.maxWidth - medida.width).coerceAtLeast(0).toFloat()
+        // En horizontal nace a la derecha, junto a los botones.
+        val minX = if (horizontal) -libre else 0f
+        val maxX = if (horizontal) 0f else libre
         val base = with(d) { abajo.toPx() }
         val arriba = -(constraints.maxHeight - medida.height - base).coerceAtLeast(0f)
         Box(
             Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = abajo)
-                .offset { IntOffset(x.coerceIn(0f, maxX).roundToInt(), y.coerceIn(arriba, base).roundToInt()) }
+                .align(if (horizontal) Alignment.BottomEnd else Alignment.BottomStart)
+                .padding(bottom = abajo, end = if (horizontal) 84.dp else 0.dp)
+                .offset { IntOffset(x.coerceIn(minX, maxX).roundToInt(), y.coerceIn(arriba, base).roundToInt()) }
                 .onSizeChanged { medida = it }
-                .pointerInput(maxX, arriba, base) {
+                .pointerInput(minX, maxX, arriba, base) {
                     detectDragGestures { cambio, paso ->
                         cambio.consume()
-                        x = (x + paso.x).coerceIn(0f, maxX)
+                        x = (x + paso.x).coerceIn(minX, maxX)
                         y = (y + paso.y).coerceIn(arriba, base)
                     }
                 }
@@ -118,8 +123,8 @@ fun VentanaMusica(vm: AppVM, ui: Ui, visible: Boolean, onAcceso: () -> Unit) {
                     transitionSpec = { (scaleIn(initialScale = 0.7f) + fadeIn(tween(250))) togetherWith (scaleOut(targetScale = 0.7f) + fadeOut(tween(150))) },
                     label = "tamanoVentana"
                 ) { burbuja ->
-                    if (burbuja) Burbuja { chica = false }
-                    else Ventana(vm, ui, onAcceso) { chica = true }
+                    if (burbuja) Burbuja { elegida = false }
+                    else Ventana(vm, ui, onAcceso) { elegida = true }
                 }
             }
         }

@@ -319,7 +319,9 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 val margen = (60 * ctx.resources.displayMetrics.density).toInt()
                 mapa.post {
                     try {
-                        m.animateCamera(CameraUpdateFactory.newLatLngBounds(caja.build(), margen), 900)
+                        // En horizontal la ruta se encuadra a la derecha de las tarjetas.
+                        val izq = if (mapa.width > mapa.height) (mapa.width * 0.48).toInt() else margen
+                        m.animateCamera(CameraUpdateFactory.newLatLngBounds(caja.build(), izq, margen, margen, margen), 900)
                     } catch (e: Exception) {
                     }
                 }

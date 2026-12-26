@@ -16,11 +16,11 @@ data class ResultadoRutas(val rutas: List<Ruta>, val nota: String?, val sinExclu
 object Net {
     private const val UA = "EveningMap/1.0 (app personal de navegacion)"
 
-    private fun get(url: String): String {
+    private fun get(url: String, espera: Int = 30000): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", UA)
-        c.connectTimeout = 15000
-        c.readTimeout = 30000
+        c.connectTimeout = minOf(15000, espera)
+        c.readTimeout = espera
         try {
             val code = c.responseCode
             val flujo = if (code in 200..299) c.inputStream else c.errorStream
@@ -104,12 +104,24 @@ object Net {
             // Si el servidor no acepta el perfil de moto, se usa el de auto.
             ResultadoRutas(pedir("auto", o, d, excluir, op, vias), "Ruta calculada como auto (el servidor no ofreció perfil de moto).")
         }
-        try {
+        fun principal(): ResultadoRutas = try {
             intentar(bloqueos)
         } catch (e: IOException) {
             // Solo si el servidor rechazó la petición (no por falta de internet) se intenta sin bloqueos.
             if (bloqueos.isEmpty() || e.message != "HTTP 400") throw e
             intentar(emptyList()).copy(nota = "No hay otro camino: esta ruta pasa por lo que bloqueaste.", sinExclusiones = true)
+        }
+        try {
+            principal()
+        } catch (e: Exception) {
+            // Segundo servidor de rutas, por si el primero está caído o saturado.
+            try {
+                val nota = if (bloqueos.isEmpty()) "Ruta del servidor de respaldo (calculada como auto)."
+                else "Ruta del servidor de respaldo: no puede evitar lo que bloqueaste."
+                ResultadoRutas(Respaldo.parse(get(Respaldo.url(listOf(o) + vias + d), 12000)), nota, sinExclusiones = bloqueos.isNotEmpty())
+            } catch (otro: Exception) {
+                throw e
+            }
         }
     }
 
@@ -136,7 +148,7 @@ object Net {
         req.put("costing_options", JSONObject().put(costing, co))
 
         val url = "https://valhalla1.openstreetmap.de/route?json=" + URLEncoder.encode(req.toString(), "UTF-8")
-        val resp = JSONObject(get(url))
+        val resp = JSONObject(get(url, 12000))
         val rutas = ArrayList<Ruta>()
         rutas.add(parse(resp.getJSONObject("trip")))
         val alt = resp.optJSONArray("alternates")

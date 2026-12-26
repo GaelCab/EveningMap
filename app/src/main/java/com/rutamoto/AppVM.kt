@@ -98,7 +98,8 @@ data class Ui(
     val litros: Float = 12f,
     val gasolinaCorta: String? = null,
     val resumen: Resumen? = null,
-    val versionNueva: String? = null
+    val versionNueva: String? = null,
+    val errorRuta: String? = null
 )
 
 class AppVM(private val app: Application) : AndroidViewModel(app) {
@@ -168,6 +169,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private val detector = DetectorChoque(app) { alChoque() }
     private val grabadora = Grabadora()
     private var grababa = false
+    private var rutaPendiente = false
     private var puntoGas: LatLon? = null
     private var gasAvisada = false
     private val vistos = HashMap<String, Visto>()
@@ -364,7 +366,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             }
             if (alguno) {
                 ubicacionActiva = true
-                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { alUbicacion(it) }
+                (lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))
+                    ?.let { alUbicacion(it) }
             } else {
                 aviso("Activa la ubicación (GPS) del teléfono.", 6000)
             }
@@ -379,6 +382,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val rum = if (l.hasBearing() && l.speed > 1.5f) l.bearing else _ui.value.rumbo
         val primera = _ui.value.yo == null
         _ui.update { it.copy(yo = p, velKmh = vel, rumbo = rum, centrarN = if (primera) it.centrarN + 1 else it.centrarN) }
+        if (rutaPendiente && _ui.value.destino != null) calcular()
         if (vel > 20f) ultVelAlta = System.currentTimeMillis()
         if (!l.hasAccuracy() || l.accuracy < 35f) {
             gastarGasolina(p, vel)
@@ -631,7 +635,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(recientes = recientes) }
         _ui.update {
             val ps = if (it.rodadaOn) it.paradas + l else emptyList()
-            it.copy(destino = l, paradas = ps, sugerencias = emptyList(), panel = Panel.Ninguno, soloMapa = false)
+            it.copy(destino = l, paradas = ps, rutas = emptyList(), actual = 0, sugerencias = emptyList(), panel = Panel.Ninguno, soloMapa = false)
         }
         calcular()
     }
@@ -643,9 +647,14 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val d = s.destino ?: return
         val o = s.yo
         if (o == null) {
-            aviso("Todavía no tengo tu ubicación.")
+            // Se calcula sola en cuanto llegue la primera señal de GPS.
+            rutaPendiente = true
+            _ui.update { it.copy(errorRuta = "Esperando tu ubicación. Activa el GPS; la ruta sale sola.") }
+            iniciarUbicacion()
             return
         }
+        rutaPendiente = false
+        _ui.update { it.copy(errorRuta = null) }
         trabajoRuta?.cancel()
         trabajoRuta = viewModelScope.launch {
             _ui.update { it.copy(calculando = true) }
@@ -672,6 +681,14 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(calculando = false) }
+                if (_ui.value.rutas.isEmpty()) {
+                    val causa = when (e) {
+                        is java.net.UnknownHostException -> "sin internet"
+                        is java.net.SocketTimeoutException -> "el servidor tardó demasiado"
+                        else -> e.message ?: e.javaClass.simpleName
+                    }
+                    _ui.update { it.copy(errorRuta = "No pude calcular la ruta: $causa.") }
+                }
                 if (automatico) {
                     proximoRecalculo = android.os.SystemClock.elapsedRealtime() + esperaFallo
                     esperaFallo = min(esperaFallo * 2, 180_000L)
@@ -697,6 +714,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun limpiar() {
         detener()
         trabajoRuta?.cancel()
+        rutaPendiente = false
+        _ui.update { it.copy(errorRuta = null) }
         Guardado.borrar(app)
         _ui.update { it.copy(gasolinaCorta = null) }
         _ui.update {

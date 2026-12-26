@@ -399,17 +399,19 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
         if (ui.panel != Panel.Ninguno) {
             PanelActivo(vm, ui, onAcceso, Modifier.weight(1f))
         } else {
-            val ancho = if (horizontal) Modifier.widthIn(max = 440.dp) else Modifier.fillMaxWidth()
-            Box(ancho) {
+            // Las tres piezas: arriba (búsqueda o giro), botones del mapa y abajo (ruta).
+            val arriba: @Composable () -> Unit = {
                 if (ui.navegando) TarjetaGiro(ui)
                 else if (!ui.soloMapa && ui.cercanos.isEmpty()) TarjetaBusqueda(vm, ui, onVoz)
+                if (ui.verCategorias && ui.navegando) Tarjeta { Categorias(vm, ui) }
+                ui.alerta?.let { AlertaPeligro(vm, ui, it) }
             }
-            if (ui.verCategorias && ui.navegando) Tarjeta { Categorias(vm, ui) }
-            ui.alerta?.let { Box(ancho) { AlertaPeligro(vm, ui, it) } }
-
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
-                Spacer(Modifier.weight(1f))
+            val abajo: @Composable () -> Unit = {
+                if (ui.cercanos.isNotEmpty()) TarjetaCercanos(vm, ui)
+                else if (ui.navegando) BarraNav(vm, ui)
+                else if (!ui.soloMapa && ui.rutas.isNotEmpty()) HojaRuta(vm, ui)
+            }
+            val botones: @Composable () -> Unit = {
                 if (ui.soloMapa) {
                     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
                         Boton(Icons.Rounded.Visibility, "Mostrar controles", { vm.soloMapa(false) }, activo = true)
@@ -418,11 +420,30 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                     Controles(vm, ui, holder, horizontal && !ui.navegando && (menu || !inicio))
                 }
             }
-
-            Box(ancho) {
-                if (ui.cercanos.isNotEmpty()) TarjetaCercanos(vm, ui)
-                else if (ui.navegando) BarraNav(vm, ui)
-                else if (!ui.soloMapa && ui.rutas.isNotEmpty()) HojaRuta(vm, ui)
+            if (horizontal) {
+                // En horizontal todo va en una columna a la izquierda, que se puede deslizar.
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    val columna = Modifier.width(380.dp).fillMaxHeight()
+                    Column(
+                        if (ui.navegando) columna else columna.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        arriba()
+                        if (ui.navegando) Spacer(Modifier.weight(1f))
+                        abajo()
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
+                    botones()
+                }
+            } else {
+                arriba()
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
+                    Spacer(Modifier.weight(1f))
+                    botones()
+                }
+                abajo()
             }
         }
         if (!ui.soloMapa && !ui.navegando) {
@@ -459,13 +480,15 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
         texto = ""
         foco.clearFocus()
     }
+    // Con destino elegido la tarjeta se encoge para dejar ver la ruta.
+    val corta = ui.destino != null && ui.sugerencias.isEmpty()
     Tarjeta {
         if (ui.destino == null && ui.sugerencias.isEmpty()) {
             val h = java.time.LocalTime.now().hour
             val saludo = if (h < 6 || h >= 19) "Buenas noches" else if (h < 12) "Buenos días" else "Buenas tardes"
             T(saludo + (if (ui.nombre.isNotBlank()) ", " + ui.nombre else "") + " · ¿A dónde rodamos?", 16, true, pal.acento, Modifier.aparecer(150), maxLines = 1)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!corta || ui.rodadaOn) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier
                     .weight(1f)
@@ -507,7 +530,7 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
             Boton(Icons.Rounded.Mic, "Buscar por voz", onVoz, activo = true)
         }
         if (ui.rodadaOn) T("Rodada: ${ui.paradas.size} parada(s). Busca otro lugar para añadir.", 15, true, pal.acento)
-        Categorias(vm, ui)
+        if (!corta) Categorias(vm, ui)
         if (ui.buscando || ui.calculando) {
             T(if (ui.buscando) "Buscando…" else "Calculando rutas…", 16, true, pal.acento)
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = pal.acento, trackColor = pal.chip)
@@ -525,16 +548,16 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
         }
         val d = ui.destino
         if (d != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("= Casa", false) { vm.guardarComo("Casa") }
-                Chip("= Trabajo", false) { vm.guardarComo("Trabajo") }
-            }
             val esFav = ui.favoritos.any { Math.abs(it.lat - d.lat) < 1e-5 && Math.abs(it.lon - d.lon) < 1e-5 }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Place, contentDescription = null, tint = pal.acento)
                 T(d.nombre, 20, true, modifier = Modifier.weight(1f), maxLines = 1)
                 Boton(if (esFav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorito", { vm.toggleFavorito() }, tam = 52.dp, activo = esFav)
                 Boton(Icons.Rounded.Close, "Quitar destino", { vm.limpiar() }, tam = 52.dp)
+            }
+            ui.errorRuta?.let {
+                T(it, 15, true, pal.acento, maxLines = 3)
+                if (!ui.calculando) Chip("Reintentar", true) { vm.calcular() }
             }
         }
     }
@@ -668,6 +691,8 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
             Chip("Bloquear tramo", ui.tramoModo) { vm.toggleTramo() }
             if (ui.tramos.isNotEmpty() || ui.bloqueos.isNotEmpty()) Chip("Quitar bloqueos", false) { vm.quitarBloqueos() }
             Chip("Detalles", false) { vm.panel(Panel.Detalles) }
+            Chip("= Casa", false) { vm.guardarComo("Casa") }
+            Chip("= Trabajo", false) { vm.guardarComo("Trabajo") }
         }
     }
 }
