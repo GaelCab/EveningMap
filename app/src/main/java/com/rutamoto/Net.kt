@@ -33,13 +33,18 @@ object Net {
     }
 
     suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
-        var url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=es&q=" +
+        nominatim(q, cerca, 5)
+    }
+
+    /** Búsqueda en Nominatim (OpenStreetMap), sesgada a tu zona si hay ubicación. */
+    private fun nominatim(q: String, cerca: LatLon?, limite: Int): List<Lugar> {
+        var url = "https://nominatim.openstreetmap.org/search?format=json&limit=$limite&accept-language=es&q=" +
             URLEncoder.encode(q, "UTF-8")
         if (cerca != null) {
             url += "&viewbox=${cerca.lon - 0.5},${cerca.lat + 0.5},${cerca.lon + 0.5},${cerca.lat - 0.5}"
         }
         val a = JSONArray(get(url))
-        (0 until a.length()).map {
+        return (0 until a.length()).map {
             val o = a.getJSONObject(it)
             val nombre = o.optString("display_name")
             Lugar(
@@ -51,11 +56,26 @@ object Net {
         }
     }
 
-    /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
+    /**
+     * Sugerencias mientras escribes. Primero Photon; si responde vacío o
+     * falla (pasa seguido: 200 con cuerpo vacío), cae a Nominatim para que
+     * el autocompletado no se quede en blanco. Si ninguno da resultados,
+     * devuelve lista vacía sin error.
+     */
     suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
-        var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
-        if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
-        lugares(get(url))
+        val dePhoton = try {
+            var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
+            if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
+            lugares(get(url))
+        } catch (e: Exception) {
+            emptyList()
+        }
+        if (dePhoton.isNotEmpty()) dePhoton
+        else try {
+            nominatim(q, cerca, 6)
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     /** Lugares de una categoría (gasolineras, talleres…) alrededor de ti, del más cercano al más lejano. */

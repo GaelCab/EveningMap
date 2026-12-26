@@ -138,6 +138,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var ultAvisoMs = 0L
     private var fallosRecalculo = 0
     private var proximoRecalculoAuto = 0L
+    private var ultRecalculoAutoMs = 0L
     private var avisoId = 0L
     private var indiceA = -1
     private var tramoNuevo = false
@@ -258,17 +259,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun sugerir(q: String) {
         trabajoSugerir?.cancel()
         val t = q.trim()
-        if (t.length < 3) {
+        if (t.length < 2) {
             _ui.update { it.copy(sugerencias = emptyList()) }
             return
         }
-        // Primero tus favoritos que coincidan, al instante.
-        val favs = _ui.value.favoritos
-            .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
-            .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") }
+        // Primero tus favoritos y recientes que coincidan, al instante.
+        val favs = sinRepetidos(
+            _ui.value.favoritos
+                .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
+                .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") } +
+                _ui.value.recientes
+                    .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
+                    .map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
+        )
         if (favs.isNotEmpty()) _ui.update { it.copy(sugerencias = favs) }
         trabajoSugerir = viewModelScope.launch {
-            delay(400)
+            delay(300)
             try {
                 val l = Net.sugerir(t, _ui.value.yo)
                 _ui.update { it.copy(sugerencias = sinRepetidos(favs + l).take(8)) }
@@ -601,12 +607,21 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
         val seg = if (r.km > 0) r.seg * (restM / (r.km * 1000)) else 0.0
         _ui.update { it.copy(sig = sig, distSig = d, restKm = restM / 1000, restSeg = seg) }
-        if (proy.distRuta > 80) {
+        // Recálculo automático SILENCIOSO: nunca se anuncia por voz (era muy
+        // molesto oír "Recalculando ruta" cada pocos segundos). Solo un aviso
+        // visual breve, con umbral amplio, varias lecturas seguidas fuera de
+        // ruta, en movimiento y un cooldown mínimo entre recálculos aunque
+        // el anterior haya salido bien.
+        val ahora = System.currentTimeMillis()
+        if (proy.distRuta > 120 && s.velKmh >= 5f) {
             fuera++
-            if (fuera >= 3 && !s.calculando && System.currentTimeMillis() >= proximoRecalculoAuto) {
+            if (fuera >= 5 && !s.calculando &&
+                ahora >= proximoRecalculoAuto &&
+                ahora - ultRecalculoAutoMs >= 20_000
+            ) {
                 fuera = 0
-                habla.decir("Recalculando ruta.")
-                aviso("Recalculando ruta…")
+                ultRecalculoAutoMs = ahora
+                aviso("Recalculando ruta…", 2500)
                 calcular(automatico = true)
             }
         } else {
