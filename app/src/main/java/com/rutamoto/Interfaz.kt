@@ -189,7 +189,7 @@ fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
-        T(texto, 17, true, if (activo) pal.sobre else pal.texto)
+        T(texto, 17, true, if (activo) pal.sobre else pal.texto, maxLines = 1)
     }
 }
 
@@ -358,12 +358,20 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
                     }
                 }
             }
-            ui.aviso?.let { texto ->
+            // El aviso no se muestra sobre un panel abierto (tapaba, por ejemplo,
+            // las opciones de "Reportar peligro") y va por encima de la tarjeta
+            // inferior que haya, sin taparla.
+            if (ui.panel == Panel.Ninguno) ui.aviso?.let { texto ->
+                val abajo = when {
+                    ui.navegando -> 190.dp
+                    ui.rutas.isNotEmpty() && ui.cercanos.isEmpty() -> 270.dp
+                    else -> 120.dp
+                }
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(bottom = 210.dp, start = 16.dp, end = 16.dp)
+                        .padding(bottom = abajo, start = 16.dp, end = 16.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(pal.vidrio)
                         .border(1.dp, pal.acento.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
@@ -559,7 +567,7 @@ fun FilaLugar(titulo: String, detalle: String, onClick: () -> Unit) {
 
 @Composable
 fun Categorias(vm: AppVM, ui: Ui) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!ui.navegando && ui.destino == null) {
             ui.favoritos.filter { it.nombre == "Casa" || it.nombre == "Trabajo" }.forEach { f ->
                 Chip(f.nombre, true) { vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon)) }
@@ -571,6 +579,7 @@ fun Categorias(vm: AppVM, ui: Ui) {
         Chip("☕ Café", false) { vm.buscarCercanos("amenity:cafe", "Café") }
         Chip("🛒 Tienda", false) { vm.buscarCercanos("shop:convenience", "Tienda") }
         Chip("🏥 Hospital", false) { vm.buscarCercanos("amenity:hospital", "Hospital") }
+        Spacer(Modifier.width(20.dp))
     }
 }
 
@@ -584,7 +593,7 @@ fun TarjetaCercanos(vm: AppVM, ui: Ui) {
             T("${ui.cercanos.size} lugares · toca un número", 18, true, modifier = Modifier.weight(1f))
             Boton(Icons.Rounded.Close, "Cerrar lugares", { vm.cerrarCercanos() }, tam = 52.dp)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ui.cercanos.forEachIndexed { i, l ->
                 Chip("${i + 1} · ${lejos(l)}", i == ui.elegido) { vm.elegirCercano(i) }
             }
@@ -631,7 +640,7 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     val r = ui.rutas.getOrNull(ui.actual) ?: return
     Tarjeta {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ui.rutas.forEachIndexed { i, ru ->
                 Chip((if (i == 0) "Rápida " else "Alterna ") + fmtMin(ru.seg), i == ui.actual) { vm.elegirRuta(i) }
             }
@@ -661,7 +670,7 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
                 }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Sin autopistas", ui.sinAutopistas) { vm.setSinAutopistas(!ui.sinAutopistas) }
             Chip("Sin peajes", ui.sinPeajes) { vm.setSinPeajes(!ui.sinPeajes) }
             Chip("Sin tierra", ui.sinTierra) { vm.setSinTierra(!ui.sinTierra) }
@@ -669,6 +678,7 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
             Chip("Bloquear tramo", ui.tramoModo) { vm.toggleTramo() }
             if (ui.tramos.isNotEmpty() || ui.bloqueos.isNotEmpty()) Chip("Quitar bloqueos", false) { vm.quitarBloqueos() }
             Chip("Detalles", false) { vm.panel(Panel.Detalles) }
+            Spacer(Modifier.width(20.dp))
         }
     }
 }

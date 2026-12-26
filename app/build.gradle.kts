@@ -16,6 +16,16 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // v1+v2+v3: sin v1 la APK fallaba al instalar ("paquete no válido").
+            // No se referencia evening.keystore porque no está en el repo; se usa
+            // la llave debug que genera el entorno de compilación.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
     buildTypes {
         release { isMinifyEnabled = false }
     }

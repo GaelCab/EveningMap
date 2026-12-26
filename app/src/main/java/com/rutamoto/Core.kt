@@ -71,6 +71,48 @@ fun distRuta(y: LatLon, pts: List<LatLon>): Double {
     return mejor
 }
 
+/** Metros acumulados desde el inicio de la ruta hasta cada punto de la polilínea. */
+fun largosAcumulados(pts: List<LatLon>): List<Double> {
+    val out = ArrayList<Double>(pts.size)
+    var acum = 0.0
+    for (i in pts.indices) {
+        if (i > 0) acum += dist(pts[i - 1], pts[i])
+        out.add(acum)
+    }
+    return out
+}
+
+data class ProyeccionRuta(val distRuta: Double, val recorridoM: Double, val totalM: Double)
+
+/**
+ * Proyecta tu posición sobre la polilínea de la ruta: cuánto llevas recorrido
+ * A LO LARGO de la ruta (no en línea recta) y a qué distancia estás de la línea.
+ */
+fun proyectarEnRuta(y: LatLon, pts: List<LatLon>): ProyeccionRuta {
+    if (pts.size < 2) return ProyeccionRuta(Double.MAX_VALUE, 0.0, 0.0)
+    val cum = largosAcumulados(pts)
+    val k = cos(y.lat * Math.PI / 180)
+    val r = 111320.0
+    var mejor = Double.MAX_VALUE
+    var recorrido = 0.0
+    for (i in 1 until pts.size) {
+        val ax = (pts[i - 1].lon - y.lon) * k * r
+        val ay = (pts[i - 1].lat - y.lat) * r
+        val bx = (pts[i].lon - y.lon) * k * r
+        val by = (pts[i].lat - y.lat) * r
+        val dx = bx - ax
+        val dy = by - ay
+        val l = dx * dx + dy * dy
+        val t = if (l > 0) max(0.0, min(1.0, -(ax * dx + ay * dy) / l)) else 0.0
+        val d = Math.hypot(ax + t * dx, ay + t * dy)
+        if (d < mejor) {
+            mejor = d
+            recorrido = cum[i - 1] + t * (cum[i] - cum[i - 1])
+        }
+    }
+    return ProyeccionRuta(mejor, recorrido, cum.last())
+}
+
 fun fmtD(m: Double): String =
     if (m < 1000) "${max(10, (m / 10).roundToInt() * 10)} m"
     else String.format(Locale.getDefault(), "%.1f km", m / 1000)

@@ -593,7 +593,12 @@ fun Seccion(titulo: String) {
 fun PanelPeligros(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     PanelContenedor("Reportar peligro aquí", vm) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // fillMaxSize acota el alto para que el scroll funcione y se alcancen
+        // todas las opciones (Inundación, Vehículo detenido…) sin que queden tapadas.
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             TIPOS_PELIGRO.forEach { t ->
                 Row(
                     Modifier

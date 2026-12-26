@@ -88,12 +88,23 @@ object Net {
         op: OpcionesRuta,
         vias: List<LatLon> = emptyList()
     ): ResultadoRutas = withContext(Dispatchers.IO) {
-        try {
-            ResultadoRutas(pedir("motorcycle", o, d, bloqueos, op, vias), null)
+        // Devuelve la ruta y si tuvo que caer al perfil de auto.
+        fun intentar(bloq: List<LatLon>): Pair<List<Ruta>, Boolean> = try {
+            pedir("motorcycle", o, d, bloq, op, vias) to false
         } catch (e: IOException) {
             // Si el servidor no acepta el perfil de moto, se usa el de auto.
-            val r = pedir("auto", o, d, bloqueos, op, vias)
-            ResultadoRutas(r, "Ruta calculada como auto (el servidor no ofreció perfil de moto).")
+            pedir("auto", o, d, bloq, op, vias) to true
+        }
+        try {
+            val (r, comoAuto) = intentar(bloqueos)
+            ResultadoRutas(r, if (comoAuto) "Ruta calculada como auto (el servidor no ofreció perfil de moto)." else null)
+        } catch (e: IOException) {
+            // Con bloqueos/tramos el servidor a veces no encuentra ruta: en vez
+            // de fallar (y repetir el error en bucle), se reintenta sin bloqueos
+            // para que siempre haya una ruta válida, avisando con una nota.
+            if (bloqueos.isEmpty()) throw e
+            val (r, _) = intentar(emptyList())
+            ResultadoRutas(r, "No pude evitar esos puntos; te dejo la ruta normal. Quita algún bloqueo para intentarlo.")
         }
     }
 

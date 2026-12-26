@@ -134,6 +134,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var trabajoSeguir: Job? = null
     private var hablado = -1
     private var fuera = 0
+    private var ultAvisoTexto: String? = null
+    private var ultAvisoMs = 0L
+    private var fallosRecalculo = 0
+    private var proximoRecalculoAuto = 0L
     private var avisoId = 0L
     private var indiceA = -1
     private var tramoNuevo = false
@@ -212,12 +216,24 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- Mensajes ----------
     fun aviso(texto: String, ms: Long = 4000) {
+        // El mismo aviso no se repite ni reinicia su tiempo: si ya se mostró hace
+        // poco, se deja que expire solo en vez de quedarse pegado en pantalla.
+        val ahora = System.currentTimeMillis()
+        if (texto == ultAvisoTexto && ahora - ultAvisoMs < 20_000) return
+        ultAvisoTexto = texto
+        ultAvisoMs = ahora
         trabajoAviso?.cancel()
         _ui.update { it.copy(aviso = texto) }
         trabajoAviso = viewModelScope.launch {
             delay(ms)
-            _ui.update { it.copy(aviso = null) }
+            _ui.update { if (it.aviso == texto) it.copy(aviso = null) else it }
         }
+    }
+
+    private fun limpiarAviso() {
+        trabajoAviso?.cancel()
+        ultAvisoTexto = null
+        _ui.update { it.copy(aviso = null) }
     }
 
     private fun onAvisoApp(a: Aviso) {
@@ -439,7 +455,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private fun opciones() = OpcionesRuta(_ui.value.sinAutopistas, _ui.value.sinPeajes, _ui.value.sinTierra)
 
-    fun calcular() {
+    fun calcular(automatico: Boolean = false) {
         val s = _ui.value
         val d = s.destino ?: return
         val o = s.yo
@@ -447,26 +463,50 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             aviso("Todavía no tengo tu ubicación.")
             return
         }
+        if (!automatico) {
+            // Un cálculo pedido por ti siempre se intenta, sin esperar el backoff.
+            fallosRecalculo = 0
+            proximoRecalculoAuto = 0L
+        }
         trabajoRuta?.cancel()
         trabajoRuta = viewModelScope.launch {
             _ui.update { it.copy(calculando = true) }
             try {
                 val vias = s.paradas.dropLast(1).map { LatLon(it.lat, it.lon) }
                 val r = Net.rutas(o, LatLon(d.lat, d.lon), excluidos(s), opciones(), vias)
+                val eraTramoNuevo = tramoNuevo
                 tramoNuevo = false
                 hablado = -1
                 fuera = 0
+                fallosRecalculo = 0
+                proximoRecalculoAuto = 0L
                 _ui.update { it.copy(rutas = r.rutas, actual = 0, sig = 1, calculando = false, ajusteN = it.ajusteN + 1) }
-                if (r.nota != null) aviso(r.nota, 6000)
+                when {
+                    // La ruta salió pero ignorando los bloqueos: si el tramo era
+                    // nuevo se quita y queda un solo aviso, sin bucle de error.
+                    r.nota != null && eraTramoNuevo -> {
+                        _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
+                        aviso("No hay otra ruta sin ese tramo. Lo quité.", 6000)
+                    }
+                    r.nota != null -> aviso(r.nota, 6000)
+                    else -> limpiarAviso()
+                }
+                if (_ui.value.navegando) avanzar()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(calculando = false) }
+                // Backoff: el recálculo automático no reintenta en bucle tras un fallo.
+                val esperaSeg = min(180L, 30L shl min(fallosRecalculo, 3))
+                fallosRecalculo++
+                proximoRecalculoAuto = System.currentTimeMillis() + esperaSeg * 1000
                 if (tramoNuevo) {
                     tramoNuevo = false
                     _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
                     aviso("No hay otra ruta sin ese tramo. Lo quité.", 6000)
-                } else aviso(if (s.bloqueos.isNotEmpty() || s.tramos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
+                } else if (!automatico) {
+                    aviso(if (s.bloqueos.isNotEmpty() || s.tramos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
+                }
             }
         }
     }
@@ -519,8 +559,6 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(navegando = false) }
     }
 
-    private fun puntoDe(r: Ruta, m: Maniobra): LatLon = r.pts[m.inicio.coerceIn(0, r.pts.size - 1)]
-
     private fun avanzar() {
         val s = _ui.value
         val r = s.rutas.getOrNull(s.actual) ?: return
@@ -542,31 +580,34 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 aviso("Parada alcanzada: ${pa.nombre}")
             }
         }
+        // Distancias A LO LARGO de la geometría de la ruta: se proyecta tu
+        // posición sobre la polilínea y todo se mide desde ahí. (Antes se sumaba
+        // la distancia en línea recta a la maniobra + los km de las maniobras
+        // restantes, contando dos veces y dando más km que la ruta completa.)
+        val proy = proyectarEnRuta(y, r.pts)
+        val cum = largosAcumulados(r.pts)
+        // La polilínea y el total del servidor pueden diferir unos metros: se
+        // escala para que lo restante nunca supere el total de la ruta.
+        val escala = if (proy.totalM > 0 && r.km > 0) (r.km * 1000) / proy.totalM else 1.0
+        val restM = max(0.0, (proy.totalM - proy.recorridoM) * escala)
+        fun inicioM(man: Maniobra): Double = cum[man.inicio.coerceIn(0, cum.size - 1)]
         var sig = s.sig.coerceIn(0, m.size - 1)
-        while (sig < m.size - 1 && dist(y, puntoDe(r, m[sig])) < 35) sig++
-        val d = dist(y, puntoDe(r, m[sig]))
+        while (sig < m.size - 1 && proy.recorridoM >= inicioM(m[sig]) - 35) sig++
+        val d = min(restM, max(0.0, (inicioM(m[sig]) - proy.recorridoM) * escala))
         val umbral = max(150.0, min(600.0, s.velKmh / 3.6 * 12))
         if (d < umbral && hablado != sig) {
             hablado = sig
             habla.decir("En ${fmtD(d)}, ${m[sig].verbal}")
         }
-        var km = d / 1000
-        var seg = 0.0
-        for (i in sig until m.size) {
-            km += m[i].km
-            seg += m[i].seg
-        }
-        if (sig > 0 && m[sig - 1].km > 0) {
-            seg += m[sig - 1].seg * min(1.0, (d / 1000) / m[sig - 1].km)
-        }
-        _ui.update { it.copy(sig = sig, distSig = d, restKm = km, restSeg = seg) }
-        if (distRuta(y, r.pts) > 80) {
+        val seg = if (r.km > 0) r.seg * (restM / (r.km * 1000)) else 0.0
+        _ui.update { it.copy(sig = sig, distSig = d, restKm = restM / 1000, restSeg = seg) }
+        if (proy.distRuta > 80) {
             fuera++
-            if (fuera >= 3 && !s.calculando) {
+            if (fuera >= 3 && !s.calculando && System.currentTimeMillis() >= proximoRecalculoAuto) {
                 fuera = 0
                 habla.decir("Recalculando ruta.")
                 aviso("Recalculando ruta…")
-                calcular()
+                calcular(automatico = true)
             }
         } else {
             fuera = 0

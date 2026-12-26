@@ -36,8 +36,8 @@ val PalOscura = Pal(
     acento = Color(0xFFB6FF2E),
     sobre = Color(0xFFFFFFFF),
     texto = Color(0xFFF2F5FF),
-    ruta = Color(0xFF1F62E0),
-    ruta2 = Color(0xFF5A6480),
+    ruta = Color(0xFF2E9BFF),
+    ruta2 = Color(0xFF9AA6C2),
     oscuro = true
 )
 
