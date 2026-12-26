@@ -88,7 +88,7 @@ fun Grande(texto: String, icono: ImageVector, modifier: Modifier, onClick: () ->
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Row(
-        modifier.height(68.dp).clip(forma).background(pal.vidrio).border(1.dp, pal.brillo(), forma).clickable(onClick = onClick),
+        modifier.height(68.dp).cristal(forma).clickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -170,10 +170,7 @@ private fun Ventana(vm: AppVM, ui: Ui, onAcceso: () -> Unit, onReducir: () -> Un
     Box(
         Modifier
             .width(236.dp)
-            .shadow(14.dp, forma, spotColor = pal.acento)
-            .clip(forma)
-            .background(pal.panel)
-            .border(1.dp, pal.brillo(), forma)
+            .cristal(forma, 16.dp, 0.86f)
     ) {
         // La portada tiñe el fondo de la ventana.
         m.portada?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize().blur(24.dp), contentScale = ContentScale.Crop, alpha = 0.45f) }

@@ -146,7 +146,7 @@ private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable Co
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Column(
-        Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.45f)).border(1.dp, pal.acento.copy(alpha = 0.25f), forma).padding(14.dp),
+        Modifier.fillMaxWidth().cristal(forma, 4.dp, 0.62f).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

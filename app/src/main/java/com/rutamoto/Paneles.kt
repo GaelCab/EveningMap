@@ -1,5 +1,10 @@
 package com.rutamoto
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -82,17 +87,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, contenido: @Composable () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(24.dp)
+    val forma = RoundedCornerShape(30.dp)
     Column(
         Modifier
             .entrada(70f)
             .fillMaxSize()
-            .clip(forma)
-            .background(pal.panel.copy(alpha = 0.86f))
-            .background(Brush.linearGradient(listOf(pal.primario.copy(alpha = 0.35f), Color.Transparent, pal.acento.copy(alpha = 0.14f))))
-            .border(1.dp, pal.brillo(), forma)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .cristal(forma, 20.dp, 0.82f)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (atras != Panel.Ninguno) Boton(Icons.Rounded.ArrowBack, "Atrás", { vm.panel(atras) }, tam = 56.dp)
@@ -262,20 +264,35 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
 @Composable
 fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boolean) -> Unit) {
     val pal = LocalPal.current
+    val forma = RoundedCornerShape(20.dp)
     Row(
-        Modifier.aparecer(90).fillMaxWidth().clickable { onCambio(!valor) }.padding(vertical = 10.dp),
+        Modifier.aparecer(90).padding(vertical = 3.dp).fillMaxWidth().clip(forma)
+            .background(pal.texto.copy(alpha = 0.055f))
+            .border(1.dp, pal.texto.copy(alpha = 0.09f), forma)
+            .clickable { onCambio(!valor) }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            T(titulo, 19, true)
-            if (detalle.isNotEmpty()) T(detalle, 14, false, pal.texto.copy(alpha = 0.7f))
+            T(titulo, 17, true)
+            if (detalle.isNotEmpty()) T(detalle, 13, false, pal.tenue)
         }
-        Switch(
-            checked = valor,
-            onCheckedChange = onCambio,
-            colors = SwitchDefaults.colors(checkedTrackColor = pal.primario, checkedThumbColor = pal.sobre)
-        )
+        Interruptor(valor)
+    }
+}
+
+/** Interruptor de cristal: la perilla resbala y se estira un poco al cambiar. */
+@Composable
+fun Interruptor(valor: Boolean) {
+    val pal = LocalPal.current
+    val x by animateDpAsState(if (valor) 24.dp else 2.dp, spring(dampingRatio = 0.65f, stiffness = 420f), label = "perilla")
+    val riel by animateColorAsState(if (valor) pal.primario else pal.texto.copy(alpha = 0.18f), tween(250), label = "riel")
+    Box(
+        Modifier.width(54.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(riel)
+            .border(1.dp, pal.texto.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.offset(x = x).size(28.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -529,12 +546,13 @@ fun invitar(ctx: android.content.Context, codigo: String) {
     ctx.startActivity(Intent.createChooser(i, "Invitar a la rodada"))
 }
 
+
 @Composable
 fun Seccion(titulo: String) {
     val pal = LocalPal.current
     Row(Modifier.padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.width(5.dp).height(18.dp).background(pal.acento, RoundedCornerShape(3.dp)))
-        T(titulo, 16, true, pal.acento)
+        Box(Modifier.size(8.dp).clip(CircleShape).background(pal.acento))
+        T(titulo.uppercase(), 12, true, pal.tenue)
     }
 }
 
@@ -550,7 +568,8 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                         .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
                         .height(56.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(pal.chip)
+                        .background(Color(colorPeligro(t)).copy(alpha = 0.16f))
+                        .border(1.dp, Color(colorPeligro(t)).copy(alpha = 0.55f), RoundedCornerShape(18.dp))
                         .clickable { vm.reportarPeligro(t) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,

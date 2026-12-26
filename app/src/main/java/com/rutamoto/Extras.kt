@@ -173,11 +173,24 @@ fun bitmapNumero(n: Int, color: Int, elegido: Boolean): Bitmap {
     return b
 }
 
-/** Gota naranja con el símbolo del tipo de peligro. */
+/** Cada tipo de peligro tiene su color, en el mapa y en las alertas. */
+fun colorPeligro(tipo: String): Int = when (tipo) {
+    "Accidente" -> 0xFFFF4D5E.toInt()
+    "Obra" -> 0xFFFFB020.toInt()
+    "Gravilla o aceite" -> 0xFFB57BFF.toInt()
+    "Inundación" -> 0xFF2FB8FF.toInt()
+    "Zona insegura" -> 0xFFFF4FA3.toInt()
+    "Animal en el camino" -> 0xFF35C98A.toInt()
+    else -> 0xFFFF7A00.toInt()
+}
+
+/** Círculo con halo del color del peligro y su símbolo. */
 fun bitmapPeligro(tipo: String): Bitmap {
     val (b, c) = lienzo(104)
-    c.drawCircle(52f, 52f, 46f, relleno(0xFFFF7A00.toInt()))
-    c.drawCircle(52f, 52f, 46f, borde(0xFFFFFFFF.toInt(), 7f))
+    val color = colorPeligro(tipo)
+    c.drawCircle(52f, 52f, 51f, relleno((color and 0x00FFFFFF) or 0x55000000))
+    c.drawCircle(52f, 52f, 42f, relleno(0xFF080B14.toInt()))
+    c.drawCircle(52f, 52f, 42f, borde(color, 8f))
     val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f; textAlign = Paint.Align.CENTER }
     c.drawText(simboloPeligro(tipo), 52f, 70f, t)
     return b
