@@ -23,7 +23,11 @@ data class Pal(
     val texto: Color,
     val ruta: Color,
     val ruta2: Color,
-    val oscuro: Boolean
+    val oscuro: Boolean,
+    /** Azul luminoso de los reflejos (lo usa Cristal.kt, que sigue en el repo). */
+    val luz: Color = Color(0xFF60A5FA),
+    /** Gris azulado para texto secundario (lo usa Cristal.kt). */
+    val tenue: Color = Color(0xFF9AA8BE)
 )
 
 /** Modo oscuro: negro y azul cobalto con toques verde lima. */
