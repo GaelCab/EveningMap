@@ -140,21 +140,13 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
         LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (m.hay) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val p = m.portada
-                    if (p != null) {
-                        Image(
-                            p.asImageBitmap(), null,
-                            Modifier.size(120.dp).clip(RoundedCornerShape(16.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        T(m.titulo, 24, true, maxLines = 2)
-                        T(m.artista, 18, false, pal.texto.copy(alpha = 0.8f), maxLines = 1)
-                        T(m.app, 14, true, pal.acento)
-                        Ecualizador(m.sonando)
-                    }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PortadaAnimada(m.portada, 220.dp)
+                    T(m.titulo, 24, true, maxLines = 2)
+                    T(m.artista, 18, false, pal.texto.copy(alpha = 0.8f), maxLines = 1)
+                    T(m.app, 14, true, pal.acento)
+                    BarraCancion(m)
+                    Ecualizador(m.sonando)
                 }
             } else {
                 T("Abre tu app de música, dale reproducir una vez y regresa aquí.", 18)
@@ -164,7 +156,7 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                 Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", { MediaBridge.playPausa() }, tam = 96.dp, activo = true)
                 Boton(Icons.Rounded.SkipNext, "Siguiente", { MediaBridge.siguiente() }, tam = 80.dp)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chip("Abrir Spotify", false) { abrirApp(ctx, "com.spotify.music") }
                 Chip("Abrir YouTube Music", false) { abrirApp(ctx, "com.google.android.apps.youtube.music") }
                 if (ui.musicaApp.isNotBlank() && ui.musicaApp != "com.spotify.music" && ui.musicaApp != "com.google.android.apps.youtube.music") {
@@ -173,10 +165,10 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                 }
                 Chip("Otra app…", false) { vm.panel(Panel.AppsMusica) }
             }
-            FilaSwitch("Ventana flotante", "Muestra lo que escuchas encima del mapa", ui.miniMusica) { vm.setMiniMusica(it) }
+            FilaSwitch("Ventana flotante", "Portada y controles sobre el mapa; arrástrala a donde quieras", ui.miniMusica) { vm.setMiniMusica(it) }
             if (!m.acceso) {
                 T("Para ver la canción y la portada, activa el acceso a notificaciones. Si Android lo muestra bloqueado: abre Info de la app, toca los tres puntos y elige Permitir configuración restringida.", 15, false, pal.texto.copy(alpha = 0.8f))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Chip("1. Info de la app", false) {
                         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
                     }
@@ -225,50 +217,13 @@ fun PanelAppsMusica(vm: AppVM, ui: Ui) {
         LazyColumn {
             items(apps) { (pkg, nombre) ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { vm.elegirAppMusica(pkg); abrirApp(ctx, pkg) }.padding(vertical = 14.dp, horizontal = 6.dp),
+                    Modifier.fillMaxWidth().clickable { vm.elegirAppMusica(pkg) }.padding(vertical = 14.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.weight(1f)) { T(nombre, 19, true) }
                     if (pkg == ui.musicaApp) T("✓", 22, true, pal.acento)
                 }
             }
-        }
-    }
-}
-
-/** Ventanita sobre el mapa: portada, canción y controles. */
-@Composable
-fun MiniReproductor(vm: AppVM, ui: Ui) {
-    val pal = LocalPal.current
-    val ctx = LocalContext.current
-    val m by MediaBridge.estado.collectAsState()
-    Tarjeta {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val p = m.portada
-            Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(pal.chip).clickable { vm.panel(Panel.Musica) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (p != null) Image(p.asImageBitmap(), "Portada", Modifier.size(56.dp), contentScale = ContentScale.Crop)
-                else Icon(Icons.Rounded.MusicNote, "Música", tint = pal.acento, modifier = Modifier.size(30.dp))
-            }
-            Column(Modifier.weight(1f).clickable { vm.panel(Panel.Musica) }) {
-                val titulo = if (m.hay && m.titulo.isNotBlank()) m.titulo
-                    else if (ui.musicaApp.isNotBlank()) remember(ui.musicaApp) { nombreApp(ctx, ui.musicaApp) }
-                    else "Tu música"
-                T(titulo, 17, true, maxLines = 1)
-                T(
-                    if (!m.acceso) "Toca para activar el título" else if (m.hay) m.artista else "Dale reproducir en tu app",
-                    13, false, pal.texto.copy(alpha = 0.75f), maxLines = 1
-                )
-                Ecualizador(m.sonando)
-            }
-            Boton(Icons.Rounded.Close, "Ocultar ventana", { vm.setMiniMusica(false) }, tam = 40.dp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Boton(Icons.Rounded.SkipPrevious, "Anterior", { MediaBridge.anterior() }, tam = 60.dp)
-            Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", { MediaBridge.playPausa() }, tam = 60.dp, activo = true)
-            Boton(Icons.Rounded.SkipNext, "Siguiente", { MediaBridge.siguiente() }, tam = 60.dp)
         }
     }
 }
@@ -326,6 +281,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
 fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     PanelContenedor("Ajustes", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AjustesMoto(vm, ui)
             Seccion("Tema")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Auto", ui.tema == "auto") { vm.setTema("auto") }
@@ -342,19 +298,19 @@ fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                 Chip("Quitar ${ui.bloqueos.size + ui.tramos.size} bloqueos", false) { vm.quitarBloqueos() }
             }
             Seccion("Alerta de velocidad")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 60, 80, 100, 120).forEach { v ->
                     Chip(if (v == 0) "No" else "$v km/h", ui.limiteVel == v) { vm.setLimiteVel(v) }
                 }
             }
             Seccion("Tipo de mapa")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("3D", ui.mapaTipo != "satelite" && ui.mapaTipo != "estandar") { vm.setMapaTipo("relieve") }
                 Chip("Satélite", ui.mapaTipo == "satelite") { vm.setMapaTipo("satelite") }
                 Chip("Claro", ui.mapaTipo == "estandar") { vm.setMapaTipo("estandar") }
             }
             Seccion("Más funciones")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Ícono del marcador", false) { vm.panel(Panel.Icono) }
                 Chip("Rodada", false) { vm.panel(Panel.Grupo) }
                 Chip("Seguridad", false) { vm.panel(Panel.Seguridad) }
@@ -455,7 +411,7 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
     PanelContenedor("Ícono del marcador", vm, Panel.Ajustes) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Seccion("Forma")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FORMAS.forEach { f ->
                     val sel = f == ui.icono
                     val img = remember(f, color) { bitmapIcono(f, color, 120).asImageBitmap() }
@@ -471,7 +427,7 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
                 }
             }
             Seccion("Color")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 COLORES.forEachIndexed { i, c ->
                     Box(
                         Modifier
@@ -538,7 +494,7 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
             }
             if (ui.grupo.isNotBlank()) {
                 Seccion("Avisar a la rodada")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Necesito ayuda", "Parada de gasolina", "Espérenme", "Todo bien").forEach { x ->
                         Chip(x, x == "Necesito ayuda") { vm.enviarMensaje(x) }
                     }
@@ -593,18 +549,13 @@ fun Seccion(titulo: String) {
 fun PanelPeligros(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     PanelContenedor("Reportar peligro aquí", vm) {
-        // fillMaxSize acota el alto para que el scroll funcione y se alcancen
-        // todas las opciones (Inundación, Vehículo detenido…) sin que queden tapadas.
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TIPOS_PELIGRO.forEach { t ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
-                        .height(64.dp)
+                        .height(56.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(pal.chip)
                         .clickable { vm.reportarPeligro(t) }

@@ -11,7 +11,7 @@ import java.net.URLEncoder
 
 data class OpcionesRuta(val sinAutopistas: Boolean, val sinPeajes: Boolean, val sinTierra: Boolean)
 
-data class ResultadoRutas(val rutas: List<Ruta>, val nota: String?)
+data class ResultadoRutas(val rutas: List<Ruta>, val nota: String?, val sinExclusiones: Boolean = false)
 
 object Net {
     private const val UA = "EveningMap/1.0 (app personal de navegacion)"
@@ -32,11 +32,17 @@ object Net {
         }
     }
 
-    suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
-        nominatim(q, cerca, 5)
+    suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) { nominatim(q, cerca, 5) }
+
+    /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
+    suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
+        var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
+        if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
+        val primero = try { lugares(get(url)) } catch (e: Exception) { emptyList() }
+        // Photon a veces responde vacío; entonces se pregunta a Nominatim.
+        if (primero.isNotEmpty()) primero else nominatim(q, cerca, 6)
     }
 
-    /** Búsqueda en Nominatim (OpenStreetMap), sesgada a tu zona si hay ubicación. */
     private fun nominatim(q: String, cerca: LatLon?, limite: Int): List<Lugar> {
         var url = "https://nominatim.openstreetmap.org/search?format=json&limit=$limite&accept-language=es&q=" +
             URLEncoder.encode(q, "UTF-8")
@@ -47,34 +53,18 @@ object Net {
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
             val nombre = o.optString("display_name")
-            Lugar(
-                nombre.substringBefore(","),
-                o.getString("lat").toDouble(),
-                o.getString("lon").toDouble(),
-                nombre.substringAfter(",", "").trim()
-            )
+            Lugar(nombre.substringBefore(","), o.getString("lat").toDouble(), o.getString("lon").toDouble(), nombre.substringAfter(",", "").trim())
         }
     }
 
-    /**
-     * Sugerencias mientras escribes. Primero Photon; si responde vacío o
-     * falla (pasa seguido: 200 con cuerpo vacío), cae a Nominatim para que
-     * el autocompletado no se quede en blanco. Si ninguno da resultados,
-     * devuelve lista vacía sin error.
-     */
-    suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
-        val dePhoton = try {
-            var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
-            if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
-            lugares(get(url))
+    /** Dirección de la versión publicada si es más nueva que la instalada. */
+    suspend fun versionNueva(repo: String, instalada: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            val o = JSONObject(get("https://api.github.com/repos/$repo/releases/latest"))
+            val n = o.optString("tag_name").removePrefix("apk-").toIntOrNull() ?: 0
+            if (n > instalada) o.optString("html_url").takeIf { it.startsWith("https://github.com/") } else null
         } catch (e: Exception) {
-            emptyList()
-        }
-        if (dePhoton.isNotEmpty()) dePhoton
-        else try {
-            nominatim(q, cerca, 6)
-        } catch (e: Exception) {
-            emptyList()
+            null
         }
     }
 
@@ -108,23 +98,18 @@ object Net {
         op: OpcionesRuta,
         vias: List<LatLon> = emptyList()
     ): ResultadoRutas = withContext(Dispatchers.IO) {
-        // Devuelve la ruta y si tuvo que caer al perfil de auto.
-        fun intentar(bloq: List<LatLon>): Pair<List<Ruta>, Boolean> = try {
-            pedir("motorcycle", o, d, bloq, op, vias) to false
+        fun intentar(excluir: List<LatLon>): ResultadoRutas = try {
+            ResultadoRutas(pedir("motorcycle", o, d, excluir, op, vias), null)
         } catch (e: IOException) {
             // Si el servidor no acepta el perfil de moto, se usa el de auto.
-            pedir("auto", o, d, bloq, op, vias) to true
+            ResultadoRutas(pedir("auto", o, d, excluir, op, vias), "Ruta calculada como auto (el servidor no ofreció perfil de moto).")
         }
         try {
-            val (r, comoAuto) = intentar(bloqueos)
-            ResultadoRutas(r, if (comoAuto) "Ruta calculada como auto (el servidor no ofreció perfil de moto)." else null)
+            intentar(bloqueos)
         } catch (e: IOException) {
-            // Con bloqueos/tramos el servidor a veces no encuentra ruta: en vez
-            // de fallar (y repetir el error en bucle), se reintenta sin bloqueos
-            // para que siempre haya una ruta válida, avisando con una nota.
-            if (bloqueos.isEmpty()) throw e
-            val (r, _) = intentar(emptyList())
-            ResultadoRutas(r, "No pude evitar esos puntos; te dejo la ruta normal. Quita algún bloqueo para intentarlo.")
+            // Solo si el servidor rechazó la petición (no por falta de internet) se intenta sin bloqueos.
+            if (bloqueos.isEmpty() || e.message != "HTTP 400") throw e
+            intentar(emptyList()).copy(nota = "No hay otro camino: esta ruta pasa por lo que bloqueaste.", sinExclusiones = true)
         }
     }
 

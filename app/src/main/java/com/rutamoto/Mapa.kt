@@ -55,6 +55,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     private var ultimoPal: Pal? = null
 
     private var rutasPintadas: List<Ruta>? = null
+    private var uiPintar: Ui? = null
     private var actualPintado = -1
     private var animRuta: ValueAnimator? = null
     private var animPos: ValueAnimator? = null
@@ -120,8 +121,6 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         if (pedido != estiloPedido) {
             estiloPedido = pedido
             estilo = null
-            animRuta?.cancel()
-            animRuta = null
             val b = if (pedido == "satelite") Style.Builder().fromJson(SATELITE) else Style.Builder().fromUri(pedido)
             m.setStyle(b) { s ->
                 if (estiloPedido == pedido) {
@@ -165,11 +164,9 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
-        // Borde claro y línea principal ancha y brillante: sobre el estilo
-        // oscuro la ruta tiene que verse también alejando el mapa.
-        s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 7f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFFB6FF2E.toInt() else pal.acento.toArgb(), 16f).withFilter(principal))
-        s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 10f).withFilter(principal))
+        s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
+        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFFFFFFFF.toInt() else pal.acento.toArgb(), 16f).withFilter(principal))
+        s.addLayer(linea("em-principal", "em-rutas", if (pal.oscuro) 0xFFB6FF2E.toInt() else pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
         fun simbolos(id: String, fuente: String, imagen: Expression, ancla: String) =
@@ -230,36 +227,15 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     }
 
     private fun pintar(m: MapLibreMap, s: Style, ui: Ui, pal: Pal) {
+        uiPintar = ui
         if (ui.rutas !== rutasPintadas || ui.actual != actualPintado) {
             rutasPintadas = ui.rutas
             actualPintado = ui.actual
             animRuta?.cancel()
-            if (ui.rutas.isEmpty()) {
-                pintarRutas(s, ui, 1f)
-            } else {
-                animRuta = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 900
-                    // Se pinta siempre con el ui MÁS RECIENTE, no con el capturado
-                    // al arrancar: si la ruta cambia a media animación (recálculo,
-                    // bloqueo), la línea no queda vacía ni a medias. Al terminar
-                    // o cancelarse se pinta la ruta completa actual.
-                    addUpdateListener { a ->
-                        val u = ultimoUi ?: ui
-                        estilo?.let { pintarRutas(it, u, a.animatedValue as Float) }
-                    }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: android.animation.Animator) {
-                            val u = ultimoUi ?: ui
-                            estilo?.let { pintarRutas(it, u, 1f) }
-                        }
-
-                        override fun onAnimationCancel(animation: android.animation.Animator) {
-                            val u = ultimoUi ?: ui
-                            estilo?.let { pintarRutas(it, u, 1f) }
-                        }
-                    })
-                    start()
-                }
+            animRuta = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 900
+                addUpdateListener { a -> estilo?.let { pintarRutas(it, uiPintar ?: ui, a.animatedValue as Float) } }
+                start()
             }
         }
 

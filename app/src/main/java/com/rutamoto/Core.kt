@@ -71,46 +71,42 @@ fun distRuta(y: LatLon, pts: List<LatLon>): Double {
     return mejor
 }
 
-/** Metros acumulados desde el inicio de la ruta hasta cada punto de la polilínea. */
-fun largosAcumulados(pts: List<LatLon>): List<Double> {
-    val out = ArrayList<Double>(pts.size)
-    var acum = 0.0
-    for (i in pts.indices) {
-        if (i > 0) acum += dist(pts[i - 1], pts[i])
-        out.add(acum)
-    }
-    return out
+/** Posición sobre la ruta: a cuántos metros está de la línea y cuántos metros lleva recorridos. */
+data class Proyeccion(val fuera: Double, val seg: Int, val recorrido: Double)
+
+fun acumulados(pts: List<LatLon>): DoubleArray {
+    val a = DoubleArray(pts.size)
+    for (i in 1 until pts.size) a[i] = a[i - 1] + dist(pts[i - 1], pts[i])
+    return a
 }
 
-data class ProyeccionRuta(val distRuta: Double, val recorridoM: Double, val totalM: Double)
-
 /**
- * Proyecta tu posición sobre la polilínea de la ruta: cuánto llevas recorrido
- * A LO LARGO de la ruta (no en línea recta) y a qué distancia estás de la línea.
+ * Proyecta el punto sobre la línea. Primero busca cerca del último segmento conocido
+ * (así una ruta que regresa por la misma calle no salta al final) y, si ahí no está, en toda la ruta.
  */
-fun proyectarEnRuta(y: LatLon, pts: List<LatLon>): ProyeccionRuta {
-    if (pts.size < 2) return ProyeccionRuta(Double.MAX_VALUE, 0.0, 0.0)
-    val cum = largosAcumulados(pts)
+fun proyectarEnRuta(y: LatLon, pts: List<LatLon>, acum: DoubleArray, desde: Int = 0): Proyeccion {
     val k = cos(y.lat * Math.PI / 180)
     val r = 111320.0
-    var mejor = Double.MAX_VALUE
-    var recorrido = 0.0
-    for (i in 1 until pts.size) {
-        val ax = (pts[i - 1].lon - y.lon) * k * r
-        val ay = (pts[i - 1].lat - y.lat) * r
-        val bx = (pts[i].lon - y.lon) * k * r
-        val by = (pts[i].lat - y.lat) * r
-        val dx = bx - ax
-        val dy = by - ay
-        val l = dx * dx + dy * dy
-        val t = if (l > 0) max(0.0, min(1.0, -(ax * dx + ay * dy) / l)) else 0.0
-        val d = Math.hypot(ax + t * dx, ay + t * dy)
-        if (d < mejor) {
-            mejor = d
-            recorrido = cum[i - 1] + t * (cum[i] - cum[i - 1])
+    fun buscar(ini: Int, finMetros: Double): Proyeccion {
+        var mejor = Proyeccion(Double.MAX_VALUE, 0, 0.0)
+        var i = ini
+        while (i < pts.size - 1 && acum[i] <= finMetros) {
+            val ax = (pts[i].lon - y.lon) * k * r
+            val ay = (pts[i].lat - y.lat) * r
+            val dx = (pts[i + 1].lon - y.lon) * k * r - ax
+            val dy = (pts[i + 1].lat - y.lat) * r - ay
+            val l = dx * dx + dy * dy
+            val t = if (l > 0) max(0.0, min(1.0, -(ax * dx + ay * dy) / l)) else 0.0
+            val d = Math.hypot(ax + t * dx, ay + t * dy)
+            if (d < mejor.fuera) mejor = Proyeccion(d, i, acum[i] + t * (acum[i + 1] - acum[i]))
+            i++
         }
+        return mejor
     }
-    return ProyeccionRuta(mejor, recorrido, cum.last())
+    if (pts.size < 2) return Proyeccion(Double.MAX_VALUE, 0, 0.0)
+    val base = desde.coerceIn(0, pts.size - 2)
+    val cerca = buscar(max(0, base - 3), acum[base] + 2000)
+    return if (cerca.fuera <= 120) cerca else buscar(0, Double.MAX_VALUE)
 }
 
 fun fmtD(m: Double): String =
@@ -235,6 +231,26 @@ class Prefs(ctx: Context) {
     var miniMusica: Boolean
         get() = p.getBoolean("miniMusica", true)
         set(v) { p.edit().putBoolean("miniMusica", v).apply() }
+
+    var guantes: Boolean
+        get() = p.getBoolean("guantes", false)
+        set(v) { p.edit().putBoolean("guantes", v).apply() }
+
+    var brilloNoche: Boolean
+        get() = p.getBoolean("brilloNoche", true)
+        set(v) { p.edit().putBoolean("brilloNoche", v).apply() }
+
+    var rendimiento: Int
+        get() = p.getInt("rendimiento", 0)
+        set(v) { p.edit().putInt("rendimiento", v).apply() }
+
+    var tanque: Int
+        get() = p.getInt("tanque", 12)
+        set(v) { p.edit().putInt("tanque", v).apply() }
+
+    var litros: Float
+        get() = p.getFloat("litros", 12f)
+        set(v) { p.edit().putFloat("litros", v).apply() }
 
     var mapaTipo: String
         get() = p.getString("mapaTipo", "relieve") ?: "relieve"

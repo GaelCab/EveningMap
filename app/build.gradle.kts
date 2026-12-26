@@ -14,13 +14,20 @@ android {
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "1.0"
+        // Nombre del repositorio, para avisar cuando se publique una versión nueva.
+        buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
 
     signingConfigs {
         getByName("debug") {
-            // v1+v2+v3: sin v1 la APK fallaba al instalar ("paquete no válido").
-            // No se referencia evening.keystore porque no está en el repo; se usa
-            // la llave debug que genera el entorno de compilación.
+            // Si la llave fija no está en el repositorio, se usa la llave debug de la máquina que compila.
+            val llave = file("evening.keystore")
+            if (llave.exists()) {
+                storeFile = llave
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -34,7 +41,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }

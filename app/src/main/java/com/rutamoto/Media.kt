@@ -13,6 +13,7 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -31,7 +32,11 @@ data class Musica(
     val titulo: String = "",
     val artista: String = "",
     val sonando: Boolean = false,
-    val portada: Bitmap? = null
+    val portada: Bitmap? = null,
+    val posicion: Long = 0L,
+    val duracion: Long = 0L,
+    val medidoEn: Long = 0L,
+    val velocidad: Float = 1f
 )
 
 /** Controla lo que suena en Spotify, YouTube Music u otra app de música instalada. */
@@ -109,11 +114,70 @@ object MediaBridge {
             acceso = true,
             hay = true,
             app = nombre,
-            titulo = m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "",
-            artista = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+            titulo = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "",
+            artista = m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: "",
             sonando = c.playbackState?.state == PlaybackState.STATE_PLAYING,
-            portada = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            portada = portadaDe(c.packageName, m),
+            posicion = c.playbackState?.position ?: 0L,
+            duracion = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            medidoEn = c.playbackState?.lastPositionUpdateTime ?: 0L,
+            velocidad = c.playbackState?.playbackSpeed ?: 1f
         )
+    }
+
+    /** Cada app entrega la portada a su manera: imagen, dirección o dentro de su notificación. */
+    private fun portadaDe(pkg: String, m: MediaMetadata?): Bitmap? {
+        val directa = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        if (directa != null) return directa
+        val uri = m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+        if (uri != null) {
+            if (uri == ultimaUri && ultimaImagen != null) return ultimaImagen
+            if (uri != ultimaUri) {
+                ultimaUri = uri
+                ultimaImagen = null
+                cargar(uri)
+            }
+        }
+        return portadasAviso[pkg]
+    }
+
+    private var ultimaUri = ""
+    private var ultimaImagen: Bitmap? = null
+    val portadasAviso = HashMap<String, Bitmap>()
+
+    private fun cargar(uri: String) {
+        val ctx = appCtx ?: return
+        Thread {
+            val img = try {
+                val entrada = if (uri.startsWith("http")) java.net.URL(uri).openStream()
+                else ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))
+                entrada?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            } catch (e: Exception) {
+                null
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (uri == ultimaUri && img != null) {
+                    ultimaImagen = img
+                    publicar()
+                }
+            }
+        }.start()
+    }
+
+    /** Portada tomada de la notificación del reproductor. */
+    fun portadaDeAviso(ctx: Context, sbn: StatusBarNotification) {
+        val n = sbn.notification ?: return
+        if (!n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+        val icono = n.getLargeIcon() ?: return
+        val dibujo = try { icono.loadDrawable(ctx) } catch (e: Exception) { null } ?: return
+        portadasAviso[sbn.packageName] = dibujo.toBitmap(384, 384)
+        if (ctrl?.packageName == sbn.packageName) publicar()
     }
 
     /** Sin sesión detectada: manda el botón multimedia, como lo haría un audífono. */
@@ -151,6 +215,7 @@ class AppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         val pkg = sbn.packageName
         if (pkg == packageName) return
+        MediaBridge.portadaDeAviso(this, sbn)
         val prefs = Prefs(this)
         if (!prefs.avisosOn || pkg !in prefs.apps) return
         val n = sbn.notification ?: return

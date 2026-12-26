@@ -1,5 +1,8 @@
 package com.rutamoto
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
@@ -87,7 +90,15 @@ data class Ui(
     val contactos: List<Contacto> = emptyList(),
     val choqueOn: Boolean = false,
     val cuentaChoque: Int = -1,
-    val simulacro: Boolean = false
+    val simulacro: Boolean = false,
+    val guantes: Boolean = false,
+    val brilloNoche: Boolean = true,
+    val rendimiento: Int = 0,
+    val tanque: Int = 12,
+    val litros: Float = 12f,
+    val gasolinaCorta: String? = null,
+    val resumen: Resumen? = null,
+    val versionNueva: String? = null
 )
 
 class AppVM(private val app: Application) : AndroidViewModel(app) {
@@ -119,6 +130,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             grupo = prefs.grupo,
             contactos = prefs.contactos,
             choqueOn = prefs.choqueOn,
+            guantes = prefs.guantes,
+            brilloNoche = prefs.brilloNoche,
+            rendimiento = prefs.rendimiento,
+            tanque = prefs.tanque,
+            litros = prefs.litros,
             accesoAvisos = MediaBridge.tieneAcceso(app)
         )
     )
@@ -129,16 +145,17 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var trabajoSugerir: Job? = null
     private var ultAlertaVel = 0L
     private val votados = HashSet<String>()
-    private val rezagados = HashSet<String>()
     private var trabajoAviso: Job? = null
     private var trabajoSeguir: Job? = null
     private var hablado = -1
     private var fuera = 0
-    private var ultAvisoTexto: String? = null
-    private var ultAvisoMs = 0L
-    private var fallosRecalculo = 0
-    private var proximoRecalculoAuto = 0L
-    private var ultRecalculoAutoMs = 0L
+    private var segActual = 0
+    private var rutaMedida: Ruta? = null
+    private var metros = DoubleArray(0)
+    private var proximoRecalculo = 0L
+    private var esperaFallo = 30_000L
+    private var ultimoAviso = ""
+    private var ultimoAvisoT = 0L
     private var avisoId = 0L
     private var indiceA = -1
     private var tramoNuevo = false
@@ -149,6 +166,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var rutaVista = -1L
     private val peligrosAvisados = HashSet<String>()
     private val detector = DetectorChoque(app) { alChoque() }
+    private val grabadora = Grabadora()
+    private var grababa = false
+    private var puntoGas: LatLon? = null
+    private var gasAvisada = false
+    private val vistos = HashMap<String, Visto>()
+
+    private class Visto(var nombre: String, var t: Long, var cuando: Long, var perdido: Boolean = false, var avisoLejos: Long = 0)
 
     init {
         habla.activo = prefs.voz
@@ -157,6 +181,161 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         Nube.equipo = prefs.idEquipo
         arrancarGrupo()
         arrancarPeligros()
+        recuperarRuta()
+        buscarVersion()
+        viewModelScope.launch {
+            _ui.map { it.navegando to it.grupo.isNotBlank() }.distinctUntilChanged().collect { (nav, rodada) ->
+                ServicioGuia.poner(app, nav || rodada)
+            }
+        }
+    }
+
+    /** Se llama al volver a la app, por si Android no dejó iniciar el servicio antes. */
+    fun revisarServicio() {
+        if (_ui.value.navegando || _ui.value.grupo.isNotBlank()) ServicioGuia.poner(app, true)
+    }
+
+    // ---------- Ruta guardada ----------
+    private fun recuperarRuta() {
+        val a = Guardado.leer(app) ?: return
+        _ui.update {
+            it.copy(destino = a.destino, paradas = a.paradas, rodadaOn = a.paradas.isNotEmpty(), rutas = listOf(a.ruta), actual = 0, ajusteN = it.ajusteN + 1)
+        }
+        aviso("Recuperé tu última ruta.")
+    }
+
+    private fun guardarRutaActiva() {
+        val s = _ui.value
+        val d = s.destino ?: return
+        val r = s.rutas.getOrNull(s.actual) ?: return
+        viewModelScope.launch(Dispatchers.IO) { Guardado.guardar(app, RutaActiva(d, s.paradas, r)) }
+    }
+
+    // ---------- Versión nueva ----------
+    private fun buscarVersion() {
+        if (BuildConfig.REPO.isBlank()) return
+        viewModelScope.launch {
+            val url = Net.versionNueva(BuildConfig.REPO, BuildConfig.VERSION_CODE) ?: return@launch
+            _ui.update { it.copy(versionNueva = url) }
+        }
+    }
+
+    fun cerrarVersion() = _ui.update { it.copy(versionNueva = null) }
+
+    // ---------- Moto ----------
+    fun setGuantes(v: Boolean) {
+        prefs.guantes = v
+        _ui.update { it.copy(guantes = v) }
+    }
+
+    fun setBrilloNoche(v: Boolean) {
+        prefs.brilloNoche = v
+        _ui.update { it.copy(brilloNoche = v) }
+    }
+
+    fun setRendimiento(v: Int) {
+        prefs.rendimiento = v
+        gasAvisada = false
+        _ui.update { it.copy(rendimiento = v, gasolinaCorta = null) }
+    }
+
+    fun setTanque(v: Int) {
+        prefs.tanque = v
+        val l = min(_ui.value.litros, v.toFloat())
+        prefs.litros = l
+        _ui.update { it.copy(tanque = v, litros = l) }
+    }
+
+    fun setNivel(f: Float) {
+        val l = _ui.value.tanque * f
+        prefs.litros = l
+        gasAvisada = false
+        _ui.update { it.copy(litros = l, gasolinaCorta = null) }
+    }
+
+    fun cerrarGasolina() = _ui.update { it.copy(gasolinaCorta = null) }
+
+    private fun gastarGasolina(p: LatLon, vel: Float) {
+        val s = _ui.value
+        if (s.rendimiento <= 0) return
+        val antes = puntoGas
+        if (antes == null) { puntoGas = p; return }
+        val d = dist(antes, p)
+        if (vel < 3f || d < 20) return
+        puntoGas = p
+        if (d > 1000) return
+        val l = (s.litros - (d / 1000 / s.rendimiento).toFloat()).coerceAtLeast(0f)
+        prefs.litros = l
+        _ui.update { it.copy(litros = l) }
+    }
+
+    private fun revisarGasolina(km: Double) {
+        val s = _ui.value
+        if (s.rendimiento <= 0 || gasAvisada) return
+        val alcance = s.litros.toDouble() * s.rendimiento
+        // Se deja un margen del 10 %.
+        if (km <= alcance * 0.9) return
+        gasAvisada = true
+        val texto = "Quizá no alcanza: faltan ${fmtKm(km)} y tienes gasolina para unos ${alcance.toInt()} km."
+        _ui.update { it.copy(gasolinaCorta = texto) }
+        habla.decir("Puede que no te alcance la gasolina.", interrumpir = false)
+    }
+
+    // ---------- Recorrido ----------
+    private fun terminarRecorrido() {
+        grababa = false
+        grabadora.terminar()?.let { r -> _ui.update { it.copy(resumen = r) } }
+    }
+
+    fun cerrarResumen() = _ui.update { it.copy(resumen = null) }
+
+    /** Avisa quién se quedó atrás, quién perdió la conexión y quién volvió. */
+    private fun revisarRodada(todos: List<Miembro>, y: LatLon?) {
+        val ahora = android.os.SystemClock.elapsedRealtime()
+        fun decir(texto: String, voz: String) {
+            aviso(texto, 6000)
+            habla.decir(voz, interrumpir = false)
+        }
+        for (m in todos) {
+            val v = vistos[m.id]
+            if (v == null) {
+                vistos[m.id] = Visto(m.nombre, m.t, ahora)
+            } else if (v.t != m.t) {
+                v.t = m.t
+                v.cuando = ahora
+                if (v.perdido) {
+                    v.perdido = false
+                    decir("${m.nombre} volvió a conectarse", "${m.nombre} volvió")
+                }
+            }
+        }
+        // Si el que no tiene señal eres tú, no se culpa a los demás.
+        if (!Nube.conectado) {
+            vistos.values.forEach { it.cuando = ahora }
+            return
+        }
+        val presentes = todos.map { it.id }.toSet()
+        val it = vistos.entries.iterator()
+        while (it.hasNext()) {
+            val (id, v) = it.next()
+            if (id !in presentes) {
+                decir("${v.nombre} salió de la rodada", "${v.nombre} salió de la rodada")
+                it.remove()
+            } else if (!v.perdido && ahora - v.cuando > 45_000) {
+                v.perdido = true
+                decir("${v.nombre} perdió la conexión", "${v.nombre} perdió la conexión")
+            }
+        }
+        if (y == null) return
+        for (m in todos) {
+            val v = vistos[m.id] ?: continue
+            if (v.perdido) continue
+            val d = dist(y, LatLon(m.lat, m.lon))
+            if (d > 1000 && (v.avisoLejos == 0L || ahora - v.avisoLejos > 180_000)) {
+                v.avisoLejos = ahora
+                decir("${m.nombre} está a ${fmtD(d)} de ti", "${m.nombre} se está quedando lejos, a ${fmtD(d)}")
+            } else if (d < 700) v.avisoLejos = 0L
+        }
     }
 
     // ---------- Ubicación ----------
@@ -201,6 +380,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val primera = _ui.value.yo == null
         _ui.update { it.copy(yo = p, velKmh = vel, rumbo = rum, centrarN = if (primera) it.centrarN + 1 else it.centrarN) }
         if (vel > 20f) ultVelAlta = System.currentTimeMillis()
+        if (!l.hasAccuracy() || l.accuracy < 35f) {
+            gastarGasolina(p, vel)
+            if (_ui.value.navegando || _ui.value.grupo.isNotBlank()) {
+                grababa = true
+                grabadora.agregar(p, vel)
+            }
+        }
         revisarPeligros(p)
         val limite = _ui.value.limiteVel
         if (limite > 0 && vel > limite && System.currentTimeMillis() - ultAlertaVel > 20_000) {
@@ -217,24 +403,17 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- Mensajes ----------
     fun aviso(texto: String, ms: Long = 4000) {
-        // El mismo aviso no se repite ni reinicia su tiempo: si ya se mostró hace
-        // poco, se deja que expire solo en vez de quedarse pegado en pantalla.
-        val ahora = System.currentTimeMillis()
-        if (texto == ultAvisoTexto && ahora - ultAvisoMs < 20_000) return
-        ultAvisoTexto = texto
-        ultAvisoMs = ahora
+        // El mismo mensaje no se repite antes de 20 segundos.
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (texto == ultimoAviso && t - ultimoAvisoT < 20_000) return
+        ultimoAviso = texto
+        ultimoAvisoT = t
         trabajoAviso?.cancel()
         _ui.update { it.copy(aviso = texto) }
         trabajoAviso = viewModelScope.launch {
             delay(ms)
-            _ui.update { if (it.aviso == texto) it.copy(aviso = null) else it }
+            _ui.update { it.copy(aviso = null) }
         }
-    }
-
-    private fun limpiarAviso() {
-        trabajoAviso?.cancel()
-        ultAvisoTexto = null
-        _ui.update { it.copy(aviso = null) }
     }
 
     private fun onAvisoApp(a: Aviso) {
@@ -264,20 +443,18 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             return
         }
         // Primero tus favoritos y recientes que coincidan, al instante.
-        val favs = sinRepetidos(
-            _ui.value.favoritos
-                .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
-                .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") } +
-                _ui.value.recientes
-                    .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
-                    .map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
-        )
-        if (favs.isNotEmpty()) _ui.update { it.copy(sugerencias = favs) }
+        val buscado = sinAcentos(t)
+        val favs = _ui.value.favoritos.filter { sinAcentos(it.nombre).contains(buscado) }
+            .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") }
+        val recientes = _ui.value.recientes.filter { sinAcentos(it.nombre).contains(buscado) }
+            .map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
+        val propios = sinRepetidos(favs + recientes)
+        _ui.update { it.copy(sugerencias = propios.take(8)) }
         trabajoSugerir = viewModelScope.launch {
             delay(300)
             try {
                 val l = Net.sugerir(t, _ui.value.yo)
-                _ui.update { it.copy(sugerencias = sinRepetidos(favs + l).take(8)) }
+                _ui.update { it.copy(sugerencias = sinRepetidos(propios + l).take(8)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -352,7 +529,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         prefs.miniMusica = true
         MediaBridge.preferida = pkg
         MediaBridge.iniciar(app)
-        _ui.update { it.copy(musicaApp = pkg, miniMusica = true, panel = Panel.Musica) }
+        _ui.update { it.copy(musicaApp = pkg, miniMusica = true, panel = Panel.Ninguno) }
     }
 
     fun setMiniMusica(v: Boolean) {
@@ -469,50 +646,41 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             aviso("Todavía no tengo tu ubicación.")
             return
         }
-        if (!automatico) {
-            // Un cálculo pedido por ti siempre se intenta, sin esperar el backoff.
-            fallosRecalculo = 0
-            proximoRecalculoAuto = 0L
-        }
         trabajoRuta?.cancel()
         trabajoRuta = viewModelScope.launch {
             _ui.update { it.copy(calculando = true) }
             try {
                 val vias = s.paradas.dropLast(1).map { LatLon(it.lat, it.lon) }
                 val r = Net.rutas(o, LatLon(d.lat, d.lon), excluidos(s), opciones(), vias)
-                val eraTramoNuevo = tramoNuevo
+                // El servidor no pudo evitar los puntos: se quita el tramo recién bloqueado.
+                if (r.sinExclusiones && tramoNuevo) _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
                 tramoNuevo = false
                 hablado = -1
                 fuera = 0
-                fallosRecalculo = 0
-                proximoRecalculoAuto = 0L
+                segActual = 0
+                esperaFallo = 30_000L
+                proximoRecalculo = android.os.SystemClock.elapsedRealtime() + 20_000
+                trabajoAviso?.cancel()
+                _ui.update { it.copy(aviso = null) }
                 _ui.update { it.copy(rutas = r.rutas, actual = 0, sig = 1, calculando = false, ajusteN = it.ajusteN + 1) }
-                when {
-                    // La ruta salió pero ignorando los bloqueos: si el tramo era
-                    // nuevo se quita y queda un solo aviso, sin bucle de error.
-                    r.nota != null && eraTramoNuevo -> {
-                        _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
-                        aviso("No hay otra ruta sin ese tramo. Lo quité.", 6000)
-                    }
-                    r.nota != null -> aviso(r.nota, 6000)
-                    else -> limpiarAviso()
-                }
-                if (_ui.value.navegando) avanzar()
+                if (r.nota != null) aviso(r.nota, 6000)
+                guardarRutaActiva()
+                gasAvisada = false
+                r.rutas.firstOrNull()?.let { revisarGasolina(it.km) }
+                if (_ui.value.navegando) r.rutas.firstOrNull()?.let { SinRed.descargar(app, it) { m -> aviso(m) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(calculando = false) }
-                // Backoff: el recálculo automático no reintenta en bucle tras un fallo.
-                val esperaSeg = min(180L, 30L shl min(fallosRecalculo, 3))
-                fallosRecalculo++
-                proximoRecalculoAuto = System.currentTimeMillis() + esperaSeg * 1000
-                if (tramoNuevo) {
+                if (automatico) {
+                    proximoRecalculo = android.os.SystemClock.elapsedRealtime() + esperaFallo
+                    esperaFallo = min(esperaFallo * 2, 180_000L)
+                    aviso("No pude recalcular. Sigo intentando.", 3000)
+                } else if (tramoNuevo) {
                     tramoNuevo = false
                     _ui.update { it.copy(tramos = it.tramos.dropLast(1)) }
                     aviso("No hay otra ruta sin ese tramo. Lo quité.", 6000)
-                } else if (!automatico) {
-                    aviso(if (s.bloqueos.isNotEmpty() || s.tramos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
-                }
+                } else aviso(if (s.bloqueos.isNotEmpty() || s.tramos.isNotEmpty()) "No hay ruta evitando esos puntos. Quita alguno." else "No pude calcular la ruta. Intenta de nuevo.")
             }
         }
     }
@@ -521,12 +689,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         indiceA = -1
         _ui.update { it.copy(tramoA = null) }
         hablado = -1
+        segActual = 0
         _ui.update { it.copy(actual = i, sig = 1) }
+        guardarRutaActiva()
     }
 
     fun limpiar() {
         detener()
         trabajoRuta?.cancel()
+        Guardado.borrar(app)
+        _ui.update { it.copy(gasolinaCorta = null) }
         _ui.update {
             it.copy(destino = null, cercanos = emptyList(), elegido = -1, tramoModo = false, tramoA = null, paradas = emptyList(), rutas = emptyList(), actual = 0, sugerencias = emptyList(), calculando = false, panel = Panel.Ninguno)
         }
@@ -555,15 +727,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val r = _ui.value.rutas.getOrNull(_ui.value.actual) ?: return
         hablado = -1
         fuera = 0
+        segActual = 0
         _ui.update { it.copy(navegando = true, sig = 1, siguiendo = true, panel = Panel.Ninguno, centrarN = it.centrarN + 1) }
         r.maniobras.firstOrNull()?.let { habla.decir(it.instruccion) }
+        guardarRutaActiva()
+        SinRed.descargar(app, r) { aviso(it) }
+        revisarGasolina(r.km)
         avanzar()
     }
 
     fun detener() {
         habla.callar()
         _ui.update { it.copy(navegando = false) }
+        if (grababa) terminarRecorrido()
     }
+
+    private fun puntoDe(r: Ruta, m: Maniobra): LatLon = r.pts[m.inicio.coerceIn(0, r.pts.size - 1)]
 
     private fun avanzar() {
         val s = _ui.value
@@ -575,6 +754,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             habla.decir("Has llegado a tu destino.")
             aviso("Llegaste a tu destino.")
             detener()
+            Guardado.borrar(app)
             return
         }
         // Al pasar por una parada se quita, para que un recálculo no te regrese a ella.
@@ -586,42 +766,41 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 aviso("Parada alcanzada: ${pa.nombre}")
             }
         }
-        // Distancias A LO LARGO de la geometría de la ruta: se proyecta tu
-        // posición sobre la polilínea y todo se mide desde ahí. (Antes se sumaba
-        // la distancia en línea recta a la maniobra + los km de las maniobras
-        // restantes, contando dos veces y dando más km que la ruta completa.)
-        val proy = proyectarEnRuta(y, r.pts)
-        val cum = largosAcumulados(r.pts)
-        // La polilínea y el total del servidor pueden diferir unos metros: se
-        // escala para que lo restante nunca supere el total de la ruta.
-        val escala = if (proy.totalM > 0 && r.km > 0) (r.km * 1000) / proy.totalM else 1.0
-        val restM = max(0.0, (proy.totalM - proy.recorridoM) * escala)
-        fun inicioM(man: Maniobra): Double = cum[man.inicio.coerceIn(0, cum.size - 1)]
-        var sig = s.sig.coerceIn(0, m.size - 1)
-        while (sig < m.size - 1 && proy.recorridoM >= inicioM(m[sig]) - 35) sig++
-        val d = min(restM, max(0.0, (inicioM(m[sig]) - proy.recorridoM) * escala))
+        if (rutaMedida !== r) {
+            rutaMedida = r
+            metros = acumulados(r.pts)
+            segActual = 0
+        }
+        val p = proyectarEnRuta(y, r.pts, metros, segActual)
+        if (p.fuera <= 120) segActual = p.seg
+        fun marca(i: Int) = metros[m[i].inicio.coerceIn(0, r.pts.size - 1)]
+        // La siguiente maniobra es la primera que todavía está adelante sobre la línea.
+        var sig = 1.coerceAtMost(m.size - 1)
+        while (sig < m.size - 1 && marca(sig) <= p.recorrido + 15) sig++
+        val d = max(0.0, marca(sig) - p.recorrido)
         val umbral = max(150.0, min(600.0, s.velKmh / 3.6 * 12))
-        if (d < umbral && hablado != sig) {
+        if (d < umbral && hablado != sig && p.fuera <= 120) {
             hablado = sig
             habla.decir("En ${fmtD(d)}, ${m[sig].verbal}")
         }
-        val seg = if (r.km > 0) r.seg * (restM / (r.km * 1000)) else 0.0
-        _ui.update { it.copy(sig = sig, distSig = d, restKm = restM / 1000, restSeg = seg) }
-        // Recálculo automático SILENCIOSO: nunca se anuncia por voz (era muy
-        // molesto oír "Recalculando ruta" cada pocos segundos). Solo un aviso
-        // visual breve, con umbral amplio, varias lecturas seguidas fuera de
-        // ruta, en movimiento y un cooldown mínimo entre recálculos aunque
-        // el anterior haya salido bien.
-        val ahora = System.currentTimeMillis()
-        if (proy.distRuta > 120 && s.velKmh >= 5f) {
-            fuera++
-            if (fuera >= 5 && !s.calculando &&
-                ahora >= proximoRecalculoAuto &&
-                ahora - ultRecalculoAutoMs >= 20_000
-            ) {
+        // Lo que falta sale de la línea misma, y nunca supera el total de la ruta.
+        val largo = metros.last()
+        val fraccion = if (largo > 0) ((largo - p.recorrido) / largo).coerceIn(0.0, 1.0) else 0.0
+        val km = r.km * fraccion
+        var seg = 0.0
+        for (i in sig until m.size) seg += m[i].seg
+        val previo = marca(sig) - marca((sig - 1).coerceAtLeast(0))
+        if (sig > 0 && previo > 0) seg += m[sig - 1].seg * (d / previo).coerceIn(0.0, 1.0)
+        seg = min(seg, r.seg)
+        _ui.update { it.copy(sig = sig, distSig = d, restKm = km, restSeg = seg) }
+        revisarGasolina(km)
+        if (p.fuera > 120) {
+            // Parado o casi parado, el GPS se mueve solo: no cuenta.
+            if (s.velKmh >= 5) fuera++
+            if (fuera >= 5 && !s.calculando && android.os.SystemClock.elapsedRealtime() >= proximoRecalculo) {
                 fuera = 0
-                ultRecalculoAutoMs = ahora
-                aviso("Recalculando ruta…", 2500)
+                proximoRecalculo = android.os.SystemClock.elapsedRealtime() + 20_000
+                aviso("Recalculando ruta…", 2000)
                 calcular(automatico = true)
             }
         } else {
@@ -997,6 +1176,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         prefs.nombre = n
         prefs.grupo = g
         _ui.update { it.copy(nombre = n, grupo = g, miembros = emptyList(), codigoInvitado = "") }
+        vistos.clear()
         arrancarGrupo()
         aviso("Entraste a la rodada $g.")
     }
@@ -1029,6 +1209,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (s.grupo.isNotBlank()) viewModelScope.launch { Nube.salir(s.grupo, s.nombre) }
         prefs.grupo = ""
         _ui.update { it.copy(grupo = "", miembros = emptyList(), rutaComp = null, grupoConectado = false) }
+        vistos.clear()
+        if (grababa && !s.navegando) terminarRecorrido()
         aviso("Saliste de la rodada.")
     }
 
@@ -1061,13 +1243,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                         }
                         msg = Nube.siguienteMensaje()
                     }
-                    if (y != null) vivos.forEach {
-                        val d = dist(y, LatLon(it.lat, it.lon))
-                        if (d > 1500 && rezagados.add(it.nombre)) {
-                            aviso("${it.nombre} está a ${fmtD(d)} de ti", 6000)
-                            habla.decir("${it.nombre} se está separando", interrumpir = false)
-                        } else if (d < 1000) rezagados.remove(it.nombre)
-                    }
+                    revisarRodada(ms.filter { it.id != Nube.miClave(s.nombre) && ahora - it.t < 600_000 }, y)
                     if (ruta != null && ruta.t > rutaVista) {
                         rutaVista = ruta.t
                         if (Nube.clave(ruta.de) != mios) {
@@ -1275,6 +1451,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        ServicioGuia.poner(app, false)
         try {
             lm.removeUpdates(oyente)
         } catch (e: Exception) {
