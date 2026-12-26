@@ -35,6 +35,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Pide la tasa de refresco más alta de la pantalla (90 o 120 Hz si la tiene).
+        @Suppress("DEPRECATION")
+        val hz = windowManager.defaultDisplay.supportedModes.maxOf { it.refreshRate }
+        window.attributes = window.attributes.apply { preferredRefreshRate = hz }
         permisos.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.SEND_SMS) + if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
         leerInvitacion(intent)
         setContent {

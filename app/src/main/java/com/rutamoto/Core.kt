@@ -272,6 +272,14 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("hayLleno", false)
         set(v) { p.edit().putBoolean("hayLleno", v).apply() }
 
+    var pruebaLitros: Float
+        get() = p.getFloat("pruebaLitros", 0f)
+        set(v) { p.edit().putFloat("pruebaLitros", v).apply() }
+
+    var pruebaKm: Float
+        get() = p.getFloat("pruebaKm", 0f)
+        set(v) { p.edit().putFloat("pruebaKm", v).apply() }
+
     var medido: Float
         get() = p.getFloat("medido", 0f)
         set(v) { p.edit().putFloat("medido", v).apply() }

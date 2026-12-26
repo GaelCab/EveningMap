@@ -1,5 +1,12 @@
 package com.rutamoto
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Water
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.CarCrash
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -184,7 +191,7 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                     Chip("1. Info de la app", false) {
                         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
                     }
-                    Chip("2. Dar acceso", true, onAcceso)
+                    Chip("2. Dar acceso", true, onClick = onAcceso)
                 }
             }
         }
@@ -273,12 +280,13 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
 fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boolean) -> Unit) {
     val pal = LocalPal.current
     Row(
-        Modifier.aparecer(90).fillMaxWidth().clickable { onCambio(!valor) }.padding(vertical = 10.dp),
+        Modifier.aparecer(90).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(pal.chip.copy(alpha = 0.38f))
+            .pulsable { onCambio(!valor) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            T(titulo, 19, true)
+            T(titulo, 18, true)
             if (detalle.isNotEmpty()) T(detalle, 14, false, pal.texto.copy(alpha = 0.7f))
         }
         Switch(
@@ -321,7 +329,7 @@ fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
             Seccion("Avisos de otras apps")
             if (!ui.accesoAvisos) {
                 T("Necesita acceso a notificaciones de Android.", 16)
-                Chip("Dar acceso", true, onAcceso)
+                Chip("Dar acceso", true, onClick = onAcceso)
             } else {
                 FilaSwitch("Mostrar avisos", "Solo de las apps que elijas", ui.avisosOn) { vm.setAvisosOn(it) }
                 FilaSwitch("Leerlos en voz alta", "", ui.avisosVoz) { vm.setAvisosVoz(it) }
@@ -542,10 +550,18 @@ fun invitar(ctx: android.content.Context, codigo: String) {
 @Composable
 fun Seccion(titulo: String) {
     val pal = LocalPal.current
-    Row(Modifier.padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.width(5.dp).height(18.dp).background(pal.acento, RoundedCornerShape(3.dp)))
-        T(titulo, 16, true, pal.acento)
-    }
+    T(titulo.uppercase(), 13, true, pal.acento, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp))
+}
+
+/** Ícono y color de cada tipo de peligro. */
+private fun aspectoPeligro(tipo: String): Pair<ImageVector, Color> = when (tipo) {
+    "Accidente" -> Icons.Rounded.CarCrash to Color(0xFFFF4D5E)
+    "Obra" -> Icons.Rounded.Construction to Color(0xFFFFB020)
+    "Gravilla o aceite" -> Icons.Rounded.WaterDrop to Color(0xFFB57BFF)
+    "Inundación" -> Icons.Rounded.Water to Color(0xFF2FB8FF)
+    "Zona insegura" -> Icons.Rounded.Shield to Color(0xFFFF4FA3)
+    "Animal en el camino" -> Icons.Rounded.Pets to Color(0xFF35C98A)
+    else -> Icons.Rounded.Warning to Color(0xFFFF7A00)
 }
 
 @Composable
@@ -558,15 +574,18 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                     Modifier
                         .fillMaxWidth()
                         .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(pal.chip)
-                        .clickable { vm.reportarPeligro(t) }
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(pal.chip.copy(alpha = 0.45f))
+                        .pulsable { vm.reportarPeligro(t) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    T(simboloPeligro(t), 28)
+                    val (icono, color) = aspectoPeligro(t)
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Icon(icono, contentDescription = null, tint = color)
+                    }
                     T(t, 20, true)
                 }
             }

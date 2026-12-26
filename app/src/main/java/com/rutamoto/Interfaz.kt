@@ -1,5 +1,15 @@
 package com.rutamoto
 
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.LocalGasStation
 import android.content.res.Configuration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -140,7 +150,9 @@ fun T(
         modifier = modifier,
         color = color,
         fontSize = tam.sp,
-        fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        // Los títulos grandes van un poco más juntos; las etiquetas chicas, más abiertas.
+        letterSpacing = if (tam >= 24) (-0.5).sp else if (tam <= 13) 0.3.sp else 0.sp,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
     )
@@ -168,15 +180,15 @@ fun Boton(
         modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .clip(RoundedCornerShape(18.dp))
-            .shadow(if (activo) 12.dp else 4.dp, RoundedCornerShape(18.dp), spotColor = pal.primario)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(CircleShape)
+            .shadow(if (activo) 12.dp else 4.dp, CircleShape, spotColor = pal.primario)
+            .clip(CircleShape)
             .background(if (activo && fondo == null) pal.degradado() else Brush.verticalGradient(listOf(bgAnim, bgAnim.copy(alpha = bgAnim.alpha * 0.82f))))
-            .border(1.dp, pal.brillo(), RoundedCornerShape(18.dp))
+            .border(1.dp, pal.brillo(), CircleShape)
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icono, contentDescription = desc, tint = fg, modifier = Modifier.size(tam * 0.5f))
+        Icon(icono, contentDescription = desc, tint = fg, modifier = Modifier.size(tam * 0.46f))
     }
 }
 
@@ -431,7 +443,12 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
         }
         if (!ui.soloMapa && !ui.navegando) {
             if (ui.panel == Panel.Ninguno && inicio && ui.sugerencias.isEmpty()) BarraInicio(vm, ui, menu) { menu = !menu }
-            if (!horizontal && (menu || !inicio || ui.panel != Panel.Ninguno)) Tabs(vm, ui)
+            // La barra sube y baja en vez de aparecer de golpe.
+            AnimatedVisibility(
+                visible = !horizontal && (menu || !inicio || ui.panel != Panel.Ninguno),
+                enter = slideInVertically(spring(dampingRatio = 0.75f, stiffness = 350f)) { it } + expandVertically() + fadeIn(),
+                exit = slideOutVertically(tween(200)) { it } + shrinkVertically(tween(220)) + fadeOut(tween(160))
+            ) { Tabs(vm, ui) }
         }
     }
 }
@@ -550,13 +567,15 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
 fun FilaLugar(titulo: String, detalle: String, onClick: () -> Unit) {
     val pal = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        Modifier.aparecer(40).fillMaxWidth().pulsable(onClick).padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(Icons.Rounded.Place, contentDescription = null, tint = pal.acento)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(pal.acento.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Place, contentDescription = null, tint = pal.acento)
+        }
         Column(Modifier.weight(1f)) {
-            T(titulo, 19, true, maxLines = 1)
+            T(titulo, 18, true, maxLines = 1)
             if (detalle.isNotEmpty()) T(detalle, 14, false, pal.texto.copy(alpha = 0.7f), maxLines = 1)
         }
     }
@@ -570,12 +589,12 @@ fun Categorias(vm: AppVM, ui: Ui) {
                 Chip(f.nombre, true) { vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon)) }
             }
         }
-        Chip("⛽ Gasolina", false) { vm.buscarCercanos("amenity:fuel", "Gasolinera") }
-        Chip("🍔 Comida", false) { vm.buscarCercanos("amenity:restaurant", "Restaurante") }
-        Chip("🔧 Taller moto", false) { vm.buscarCercanos("shop:motorcycle", "Taller de motos") }
-        Chip("☕ Café", false) { vm.buscarCercanos("amenity:cafe", "Café") }
-        Chip("🛒 Tienda", false) { vm.buscarCercanos("shop:convenience", "Tienda") }
-        Chip("🏥 Hospital", false) { vm.buscarCercanos("amenity:hospital", "Hospital") }
+        Chip("Gasolina", false, Icons.Rounded.LocalGasStation) { vm.buscarCercanos("amenity:fuel", "Gasolinera") }
+        Chip("Comida", false, Icons.Rounded.Restaurant) { vm.buscarCercanos("amenity:restaurant", "Restaurante") }
+        Chip("Taller moto", false, Icons.Rounded.Build) { vm.buscarCercanos("shop:motorcycle", "Taller de motos") }
+        Chip("Café", false, Icons.Rounded.LocalCafe) { vm.buscarCercanos("amenity:cafe", "Café") }
+        Chip("Tienda", false, Icons.Rounded.Storefront) { vm.buscarCercanos("shop:convenience", "Tienda") }
+        Chip("Hospital", false, Icons.Rounded.LocalHospital) { vm.buscarCercanos("amenity:hospital", "Hospital") }
     }
 }
 

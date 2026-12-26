@@ -97,6 +97,11 @@ data class Ui(
     val tanque: Float = 12f,
     val kmCarga: Float = 0f,
     val rendimientoMedido: Float = 0f,
+    val pruebaLitros: Float = 0f,
+    val pruebaKm: Float = 0f,
+    /** Lo que falta por recorrer de [restoDe], para no dibujar lo ya andado. */
+    val resto: List<LatLon> = emptyList(),
+    val restoDe: Ruta? = null,
     val litros: Float = 12f,
     val gasolinaCorta: String? = null,
     val resumen: Resumen? = null,
@@ -139,6 +144,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             tanque = prefs.tanque,
             kmCarga = prefs.kmCarga,
             rendimientoMedido = prefs.medido,
+            pruebaLitros = prefs.pruebaLitros,
+            pruebaKm = prefs.pruebaKm,
             litros = prefs.litros,
             accesoAvisos = MediaBridge.tieneAcceso(app)
         )
@@ -191,15 +198,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         recuperarRuta()
         buscarVersion()
         viewModelScope.launch {
-            _ui.map { it.navegando to it.grupo.isNotBlank() }.distinctUntilChanged().collect { (nav, rodada) ->
-                ServicioGuia.poner(app, nav || rodada)
+            // La prueba de rendimiento también sigue contando con la pantalla apagada.
+            _ui.map { it.navegando to (it.grupo.isNotBlank() || it.pruebaLitros > 0f) }.distinctUntilChanged().collect { (nav, otro) ->
+                ServicioGuia.poner(app, nav || otro)
             }
         }
     }
 
     /** Se llama al volver a la app, por si Android no dejó iniciar el servicio antes. */
     fun revisarServicio() {
-        if (_ui.value.navegando || _ui.value.grupo.isNotBlank()) ServicioGuia.poner(app, true)
+        if (_ui.value.navegando || _ui.value.grupo.isNotBlank() || _ui.value.pruebaLitros > 0f) ServicioGuia.poner(app, true)
     }
 
     // ---------- Ruta guardada ----------
@@ -307,6 +315,41 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         revisarReserva()
     }
 
+    // ---------- Calcular rendimiento ----------
+    /** Empieza a contar kilómetros con la gasolina que acabas de echar. */
+    fun iniciarPrueba(litros: Float) {
+        if (litros <= 0f || litros > 60f) return
+        cargarGasolina(litros, false)
+        prefs.pruebaLitros = litros
+        prefs.pruebaKm = 0f
+        puntoGas = _ui.value.yo
+        _ui.update { it.copy(pruebaLitros = litros, pruebaKm = 0f) }
+    }
+
+    /** Se llama cuando ya gastaste esos litros: km/L = kilómetros entre litros. */
+    fun terminarPrueba(litros: Float) {
+        val km = _ui.value.pruebaKm
+        if (litros <= 0f) return
+        if (km < 5f) {
+            aviso("Recorre al menos 5 km para calcular.", 3500)
+            return
+        }
+        val medido = km / litros
+        if (medido !in 5f..150f) {
+            aviso("Sale un dato raro. Revisa los litros o rueda más.", 4000)
+            return
+        }
+        prefs.medido = medido
+        _ui.update { it.copy(rendimientoMedido = medido) }
+        cancelarPrueba()
+    }
+
+    fun cancelarPrueba() {
+        prefs.pruebaLitros = 0f
+        prefs.pruebaKm = 0f
+        _ui.update { it.copy(pruebaLitros = 0f, pruebaKm = 0f) }
+    }
+
     fun usarMedido() {
         val m = _ui.value.rendimientoMedido
         if (m > 0f) setRendimiento(m)
@@ -315,7 +358,12 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     /** Descuenta kilómetros andados (medidos por GPS o escritos a mano). */
     fun sumarKm(km: Float) {
         val s = _ui.value
-        if (km <= 0f || s.rendimiento <= 0f) return
+        if (km <= 0f) return
+        if (s.pruebaLitros > 0f) {
+            prefs.pruebaKm += km
+            _ui.update { it.copy(pruebaKm = prefs.pruebaKm) }
+        }
+        if (s.rendimiento <= 0f) return
         prefs.kmCarga += km
         prefs.kmDesdeLleno += km
         _ui.update { it.copy(kmCarga = prefs.kmCarga) }
@@ -336,7 +384,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private fun gastarGasolina(p: LatLon, vel: Float) {
         val s = _ui.value
-        if (s.rendimiento <= 0f) return
+        if (s.rendimiento <= 0f && s.pruebaLitros <= 0f) return
         val antes = puntoGas
         if (antes == null) { puntoGas = p; return }
         val d = dist(antes, p)
@@ -451,10 +499,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val filtro = FiltroGps()
+
     private fun alUbicacion(l: Location) {
-        val p = LatLon(l.latitude, l.longitude)
-        val vel = if (l.hasSpeed()) l.speed * 3.6f else _ui.value.velKmh
-        val rum = if (l.hasBearing() && l.speed > 1.5f) l.bearing else _ui.value.rumbo
+        val limpia = filtro.filtrar(
+            FiltroGps.Lectura(
+                LatLon(l.latitude, l.longitude),
+                if (l.hasAccuracy()) l.accuracy else 30f,
+                if (l.hasSpeed()) l.speed * 3.6f else null,
+                l.elapsedRealtimeNanos / 1_000_000,
+                l.provider == LocationManager.GPS_PROVIDER
+            )
+        ) ?: return
+        val p = limpia.p
+        val vel = limpia.velKmh ?: _ui.value.velKmh
+        // Despacio el rumbo del GPS no es confiable y haría girar el mapa.
+        val rum = if (l.hasBearing() && vel > 8f) l.bearing else _ui.value.rumbo
         val primera = _ui.value.yo == null
         _ui.update { it.copy(yo = p, velKmh = vel, rumbo = rum, centrarN = if (primera) it.centrarN + 1 else it.centrarN) }
         if (rutaPendiente && _ui.value.destino != null) calcular()
@@ -887,7 +947,18 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             segActual = 0
         }
         val p = proyectarEnRuta(y, r.pts, metros, segActual)
-        if (p.fuera <= 120) segActual = p.seg
+        if (p.fuera <= 120) {
+            segActual = p.seg
+            val i = p.seg.coerceIn(0, r.pts.size - 1)
+            val j = (i + 1).coerceAtMost(r.pts.size - 1)
+            val tramo = metros[j] - metros[i]
+            val k = if (tramo > 0) ((p.recorrido - metros[i]) / tramo).coerceIn(0.0, 1.0) else 0.0
+            val a = r.pts[i]
+            val b = r.pts[j]
+            // La línea empieza justo a tu altura, no en el último vértice.
+            val aqui = LatLon(a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k)
+            _ui.update { it.copy(resto = listOf(aqui) + r.pts.subList(j, r.pts.size), restoDe = r) }
+        }
         fun marca(i: Int) = metros[m[i].inicio.coerceIn(0, r.pts.size - 1)]
         // La siguiente maniobra es la primera que todavía está adelante sobre la línea.
         var sig = 1.coerceAtMost(m.size - 1)

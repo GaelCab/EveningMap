@@ -1,5 +1,7 @@
 package com.rutamoto
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -71,11 +73,22 @@ fun PanelMoto(vm: AppVM, ui: Ui) {
                     }
                     Campo("Km que anduviste sin la app", "") { vm.sumarKm(it) }
                 }
+            }
+
+            Bloque("Calcular rendimiento", Icons.Rounded.Speed) {
+                if (ui.pruebaLitros <= 0f) {
+                    T("Echa gasolina, escribe cuántos litros fueron y rueda. No los anotes también en \"Cargar gasolina\".", 14, false, pal.texto.copy(alpha = 0.75f), maxLines = 4)
+                    Campo("Litros que acabas de echar", "") { vm.iniciarPrueba(it) }
+                } else {
+                    val kmAnimado by animateFloatAsState(ui.pruebaKm, tween(900), label = "prueba")
+                    T("Contando: ${n1(kmAnimado)} km con ${n1(ui.pruebaLitros)} L", 22, true)
+                    T("Cuando la aguja regrese a donde estaba antes de cargar, confirma los litros para calcular.", 14, false, pal.texto.copy(alpha = 0.75f), maxLines = 4)
+                    Campo("Litros gastados (toca la palomita)", n1(ui.pruebaLitros), true) { vm.terminarPrueba(it) }
+                    Chip("Cancelar prueba", false) { vm.cancelarPrueba() }
+                }
                 if (ui.rendimientoMedido > 0f) {
-                    Bloque("Rendimiento real", Icons.Rounded.TwoWheeler) {
-                        T("Entre tus dos últimos llenados: ${n1(ui.rendimientoMedido)} km/L", 17, true)
-                        Chip("Usar este dato", true) { vm.usarMedido() }
-                    }
+                    T("Último resultado: ${n1(ui.rendimientoMedido)} km/L", 20, true, pal.acento)
+                    Chip("Usar este dato", true) { vm.usarMedido() }
                 }
             }
 
@@ -131,7 +144,8 @@ private fun Medidor(ui: Ui) {
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = color)
-                T(if (listo) "${(ui.litros * ui.rendimiento).toInt()} km" else "—", 40, true)
+                val alcance by animateFloatAsState(if (listo) ui.litros * ui.rendimiento else 0f, tween(900), label = "alcance")
+                T(if (listo) "${alcance.toInt()} km" else "—", 40, true)
                 T(if (listo) "${n1(ui.litros)} de ${n1(ui.tanque)} L" else "Falta el rendimiento", 15, false, pal.texto.copy(alpha = 0.75f))
             }
         }
@@ -146,7 +160,7 @@ private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable Co
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Column(
-        Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.45f)).border(1.dp, pal.acento.copy(alpha = 0.25f), forma).padding(14.dp),
+        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.chip.copy(alpha = 0.45f)).border(1.dp, pal.acento.copy(alpha = 0.25f), forma).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +173,7 @@ private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable Co
 
 /** Campo numérico con su botón de guardar. */
 @Composable
-private fun Campo(etiqueta: String, inicial: String, onGuardar: (Float) -> Unit) {
+private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, onGuardar: (Float) -> Unit) {
     val pal = LocalPal.current
     var texto by remember(inicial) { mutableStateOf(inicial) }
     val valor = texto.replace(',', '.').toFloatOrNull()
@@ -189,7 +203,7 @@ private fun Campo(etiqueta: String, inicial: String, onGuardar: (Float) -> Unit)
                     onGuardar(valor)
                     if (inicial.isEmpty()) texto = ""
                 }
-            }, tam = 52.dp, activo = valor != null && texto != inicial)
+            }, tam = 52.dp, activo = valor != null && (siempre || texto != inicial))
         }
     }
 }

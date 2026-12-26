@@ -57,6 +57,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     private var rutasPintadas: List<Ruta>? = null
     private var uiPintar: Ui? = null
     private var actualPintado = -1
+    private var restoPintado: List<LatLon>? = null
     private var animRuta: ValueAnimator? = null
     private var animPos: ValueAnimator? = null
     private var animPulso: ValueAnimator? = null
@@ -127,6 +128,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                     estilo = s
                     preparar(s, pal)
                     rutasPintadas = null
+                    restoPintado = null
                     repintar()
                 }
             }
@@ -217,7 +219,8 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     private fun pintarRutas(s: Style, ui: Ui, avance: Float) {
         poner(s, "em-rutas", ui.rutas.mapIndexedNotNull { i, r ->
             val sel = i == ui.actual
-            val pts = if (sel && avance < 1f) r.pts.take(maxOf(2, (r.pts.size * avance).toInt())) else r.pts
+            val base = if (sel && ui.navegando && ui.restoDe === r) ui.resto else r.pts
+            val pts = if (sel && avance < 1f) base.take(maxOf(2, (base.size * avance).toInt())) else base
             if (pts.size < 2) null else lineaDe(pts, JSONObject().put("sel", if (sel) 1 else 0).put("i", i))
         })
     }
@@ -237,6 +240,13 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 addUpdateListener { a -> estilo?.let { pintarRutas(it, uiPintar ?: ui, a.animatedValue as Float) } }
                 start()
             }
+        }
+
+        // Conforme avanzas (o al terminar) se vuelve a dibujar solo lo que falta.
+        val resto = if (ui.navegando) ui.resto else emptyList()
+        if (resto !== restoPintado) {
+            restoPintado = resto
+            if (animRuta?.isRunning != true) pintarRutas(s, ui, 1f)
         }
 
         poner(s, "em-tramos", ui.tramos.filter { it.size > 1 }.map { lineaDe(it, JSONObject()) })
@@ -278,19 +288,22 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         if (y != null) {
             val color = COLORES[ui.colorIcono.coerceIn(0, COLORES.size - 1)]
             s.addImage("yo", bitmapIcono(ui.icono, color))
-            rumbo = ui.rumbo
+            val rumboAntes = rumbo
+            // El marcador gira por el lado corto (de 350° a 10° son 20°, no 340°).
+            val giro = ((ui.rumbo - rumboAntes + 540f) % 360f) - 180f
             val meta = LatLng(y.lat, y.lon)
             val antes = posicion
             if (antes == null) {
                 posicion = meta
                 objetivo = meta
+                rumbo = ui.rumbo
                 pintarYo(s, meta)
                 latir(color)
             } else if (objetivo != meta) {
                 objetivo = meta
                 animPos?.cancel()
                 animPos = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 950
+                    duration = 1100
                     interpolator = LinearInterpolator()
                     addUpdateListener { a ->
                         val f = (a.animatedValue as Float).toDouble()
@@ -299,6 +312,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                             antes.longitude + (meta.longitude - antes.longitude) * f
                         )
                         posicion = p
+                        rumbo = rumboAntes + giro * a.animatedFraction
                         estilo?.let { pintarYo(it, p) }
                     }
                     start()
@@ -372,7 +386,10 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         val h = mapa.height
         @Suppress("DEPRECATION")
         m.setPadding(0, if (ui.navegando) h / 3 else 0, 0, 0)
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(b.build()), 950)
+        val destino = CameraUpdateFactory.newCameraPosition(b.build())
+        // Siguiéndote, la cámara va a paso constante: sin frenar y arrancar en cada lectura del GPS.
+        if (ui.navegando && !centrar && !cambioModo) m.easeCamera(destino, 1100, false)
+        else m.animateCamera(destino, 950)
     }
 
     private fun latir(color: Int) {

@@ -1,5 +1,7 @@
 package com.rutamoto
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -24,9 +26,7 @@ data class Pal(
     val ruta: Color,
     val ruta2: Color,
     val oscuro: Boolean,
-    /** Azul luminoso de los reflejos (lo usa Cristal.kt, que sigue en el repo). */
     val luz: Color = Color(0xFF60A5FA),
-    /** Gris azulado para texto secundario (lo usa Cristal.kt). */
     val tenue: Color = Color(0xFF9AA8BE)
 )
 
@@ -111,7 +111,15 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
             outline = pal.ruta2
         )
     }
-    CompositionLocalProvider(LocalPal provides pal) {
+    // Al cambiar entre día y noche los colores se funden en vez de saltar.
+    val suave = pal.copy(
+        bg = fundido(pal.bg), vidrio = fundido(pal.vidrio), panel = fundido(pal.panel), chip = fundido(pal.chip),
+        primario = fundido(pal.primario), acento = fundido(pal.acento), sobre = fundido(pal.sobre), texto = fundido(pal.texto)
+    )
+    CompositionLocalProvider(LocalPal provides suave) {
         MaterialTheme(colorScheme = esquema, content = contenido)
     }
 }
+
+@Composable
+private fun fundido(color: Color): Color = animateColorAsState(color, tween(600), label = "tema").value

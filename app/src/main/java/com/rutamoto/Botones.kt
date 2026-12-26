@@ -60,15 +60,15 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
 }
 
 @Composable
-fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
+fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
     val toque = remember { MutableInteractionSource() }
     val vibra = LocalHapticFeedback.current
     Box(
         Modifier
             .padding(vertical = 3.dp)
-            .height(50.dp)
-            .cristal(activo, 16, toque)
+            .height(46.dp)
+            .cristal(activo, 23, toque)
             .clickable(interactionSource = toque, indication = null) {
                 vibra.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -76,7 +76,10 @@ fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
-        T(texto, 16, true, if (activo) pal.sobre else pal.texto)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.sobre else pal.acento, modifier = Modifier.size(20.dp))
+            T(texto, 15, true, if (activo) pal.sobre else pal.texto)
+        }
     }
 }
 
