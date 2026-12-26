@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,8 +87,9 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
             .entrada(70f)
             .fillMaxSize()
             .clip(forma)
-            .background(pal.panel)
-            .border(1.dp, pal.acento.copy(alpha = 0.35f), forma)
+            .background(pal.panel.copy(alpha = 0.86f))
+            .background(Brush.linearGradient(listOf(pal.primario.copy(alpha = 0.35f), Color.Transparent, pal.acento.copy(alpha = 0.14f))))
+            .border(1.dp, pal.brillo(), forma)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -113,7 +115,8 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
             label = "paneles"
         ) { actual ->
         when (actual) {
-            Panel.Musica -> PanelMusica(vm, onAcceso)
+            Panel.Musica -> PanelMusica(vm, ui, onAcceso)
+            Panel.AppsMusica -> PanelAppsMusica(vm, ui)
             Panel.Favoritos -> PanelFavoritos(vm, ui)
             Panel.Ajustes -> PanelAjustes(vm, ui, onAcceso)
             Panel.Apps -> PanelApps(vm, ui)
@@ -129,7 +132,7 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
 }
 
 @Composable
-fun PanelMusica(vm: AppVM, onAcceso: () -> Unit) {
+fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
     val m by MediaBridge.estado.collectAsState()
@@ -164,7 +167,13 @@ fun PanelMusica(vm: AppVM, onAcceso: () -> Unit) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chip("Abrir Spotify", false) { abrirApp(ctx, "com.spotify.music") }
                 Chip("Abrir YouTube Music", false) { abrirApp(ctx, "com.google.android.apps.youtube.music") }
+                if (ui.musicaApp.isNotBlank() && ui.musicaApp != "com.spotify.music" && ui.musicaApp != "com.google.android.apps.youtube.music") {
+                    val nombre = remember(ui.musicaApp) { nombreApp(ctx, ui.musicaApp) }
+                    Chip("Abrir $nombre", true) { abrirApp(ctx, ui.musicaApp) }
+                }
+                Chip("Otra app…", false) { vm.panel(Panel.AppsMusica) }
             }
+            FilaSwitch("Ventana flotante", "Muestra lo que escuchas encima del mapa", ui.miniMusica) { vm.setMiniMusica(it) }
             if (!m.acceso) {
                 T("Para ver la canción y la portada, activa el acceso a notificaciones. Si Android lo muestra bloqueado: abre Info de la app, toca los tres puntos y elige Permitir configuración restringida.", 15, false, pal.texto.copy(alpha = 0.8f))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -186,6 +195,80 @@ fun Ecualizador(sonando: Boolean) {
         listOf(420, 300, 520, 360, 460).forEach { ms ->
             val h by t.animateFloat(6f, 28f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "barra")
             Box(Modifier.width(6.dp).height(if (sonando) h.dp else 6.dp).background(pal.acento, RoundedCornerShape(3.dp)))
+        }
+    }
+}
+
+fun nombreApp(ctx: android.content.Context, pkg: String): String = try {
+    val pm = ctx.packageManager
+    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+} catch (e: Exception) {
+    "app de música"
+}
+
+fun appsInstaladas(ctx: android.content.Context): List<Pair<String, String>> {
+    val pm = ctx.packageManager
+    val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return pm.queryIntentActivities(i, 0)
+        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        .filter { it.first != ctx.packageName }
+        .distinctBy { it.first }
+        .sortedBy { it.second.lowercase() }
+}
+
+@Composable
+fun PanelAppsMusica(vm: AppVM, ui: Ui) {
+    val ctx = LocalContext.current
+    val pal = LocalPal.current
+    val apps = remember { appsInstaladas(ctx) }
+    PanelContenedor("Elige tu app de música", vm, Panel.Musica) {
+        LazyColumn {
+            items(apps) { (pkg, nombre) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { vm.elegirAppMusica(pkg); abrirApp(ctx, pkg) }.padding(vertical = 14.dp, horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) { T(nombre, 19, true) }
+                    if (pkg == ui.musicaApp) T("✓", 22, true, pal.acento)
+                }
+            }
+        }
+    }
+}
+
+/** Ventanita sobre el mapa: portada, canción y controles. */
+@Composable
+fun MiniReproductor(vm: AppVM, ui: Ui) {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    val m by MediaBridge.estado.collectAsState()
+    Tarjeta {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val p = m.portada
+            Box(
+                Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(pal.chip).clickable { vm.panel(Panel.Musica) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (p != null) Image(p.asImageBitmap(), "Portada", Modifier.size(56.dp), contentScale = ContentScale.Crop)
+                else Icon(Icons.Rounded.MusicNote, "Música", tint = pal.acento, modifier = Modifier.size(30.dp))
+            }
+            Column(Modifier.weight(1f).clickable { vm.panel(Panel.Musica) }) {
+                val titulo = if (m.hay && m.titulo.isNotBlank()) m.titulo
+                    else if (ui.musicaApp.isNotBlank()) remember(ui.musicaApp) { nombreApp(ctx, ui.musicaApp) }
+                    else "Tu música"
+                T(titulo, 17, true, maxLines = 1)
+                T(
+                    if (!m.acceso) "Toca para activar el título" else if (m.hay) m.artista else "Dale reproducir en tu app",
+                    13, false, pal.texto.copy(alpha = 0.75f), maxLines = 1
+                )
+                Ecualizador(m.sonando)
+            }
+            Boton(Icons.Rounded.Close, "Ocultar ventana", { vm.setMiniMusica(false) }, tam = 40.dp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Boton(Icons.Rounded.SkipPrevious, "Anterior", { MediaBridge.anterior() }, tam = 60.dp)
+            Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", { MediaBridge.playPausa() }, tam = 60.dp, activo = true)
+            Boton(Icons.Rounded.SkipNext, "Siguiente", { MediaBridge.siguiente() }, tam = 60.dp)
         }
     }
 }
@@ -524,11 +607,11 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.Warning, null, tint = Color(0xFFFF9800), modifier = Modifier.size(30.dp))
+                    T(simboloPeligro(t), 28)
                     T(t, 20, true)
                 }
             }
-            T("El reporte queda en tu ubicación actual y avisa a quien pase cerca durante 24 horas.", 13, false, pal.texto.copy(alpha = 0.65f))
+            T("El reporte queda donde estás y avisa a quien se acerque. Dura de 3 horas a 3 días según el tipo.", 13, false, pal.texto.copy(alpha = 0.65f))
         }
     }
 }

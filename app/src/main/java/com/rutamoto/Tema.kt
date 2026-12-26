@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 data class Pal(
@@ -54,6 +55,15 @@ val PalClara = Pal(
     ruta2 = Color(0xFF90A4AE),
     oscuro = false
 )
+
+/** Desvanecido del color principal, para botones y detalles. */
+fun Pal.degradado(): Brush = Brush.linearGradient(
+    if (oscuro) listOf(Color(0xFF1F6BFF), primario, Color(0xFF00246B))
+    else listOf(Color(0xFF6FF3FF), primario, Color(0xFF0097B2))
+)
+
+/** Brillo del principal hacia el color de toque, para bordes. */
+fun Pal.brillo(): Brush = Brush.linearGradient(listOf(acento.copy(alpha = 0.85f), primario.copy(alpha = 0.35f), acento.copy(alpha = 0.15f)))
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
 

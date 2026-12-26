@@ -60,7 +60,7 @@ object Net {
 
     /** Lugares de una categoría (gasolineras, talleres…) alrededor de ti, del más cercano al más lejano. */
     suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> = withContext(Dispatchers.IO) {
-        val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=10&osm_tag=" +
+        val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=30&osm_tag=" +
             URLEncoder.encode(etiqueta, "UTF-8")
         lugares(get(url)).sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
     }

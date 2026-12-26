@@ -40,6 +40,8 @@ object MediaBridge {
     private var ctrl: MediaController? = null
     private var oyente: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private var appCtx: Context? = null
+    /** App de música elegida por el usuario; tiene prioridad sobre las demás. */
+    var preferida = ""
 
     private val cb = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -62,6 +64,7 @@ object MediaBridge {
     fun iniciar(ctx: Context) {
         val app = ctx.applicationContext
         appCtx = app
+        preferida = Prefs(app).musicaApp
         if (!tieneAcceso(app)) {
             estado.value = Musica(acceso = false)
             return
@@ -81,7 +84,8 @@ object MediaBridge {
 
     private fun enlazar(lista: List<MediaController>?) {
         ctrl?.unregisterCallback(cb)
-        val c = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val c = lista?.firstOrNull { it.packageName == preferida }
+            ?: lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: lista?.firstOrNull()
         ctrl = c
         c?.registerCallback(cb)

@@ -25,7 +25,32 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class Miembro(val nombre: String, val lat: Double, val lon: Double, val vel: Double, val t: Long, val id: String = "")
-data class Peligro(val id: String, val tipo: String, val lat: Double, val lon: Double, val t: Long)
+data class Peligro(
+    val id: String, val tipo: String, val lat: Double, val lon: Double, val t: Long,
+    val si: Int = 0, val no: Int = 0
+)
+
+/** Cuánto dura un reporte según lo que es (horas). Confirmarlo reinicia la cuenta. */
+fun horasVigencia(tipo: String): Int = when (tipo) {
+    "Accidente", "Vehículo detenido", "Animal en el camino" -> 3
+    "Gravilla o aceite", "Inundación" -> 12
+    "Obra", "Zona insegura" -> 72
+    else -> 48
+}
+
+/** Visible si no ha caducado y no lo han descartado dos personas. */
+fun Peligro.vigente(): Boolean = no < 2 && t > System.currentTimeMillis() - horasVigencia(tipo) * 3600_000L
+
+fun simboloPeligro(tipo: String): String = when (tipo) {
+    "Bache" -> "🕳"
+    "Accidente" -> "💥"
+    "Gravilla o aceite" -> "🛢"
+    "Obra" -> "🚧"
+    "Animal en el camino" -> "🐄"
+    "Zona insegura" -> "👁"
+    "Inundación" -> "🌊"
+    else -> "🚗"
+}
 data class Contacto(val nombre: String, val tel: String)
 data class RutaComp(val de: String, val paradas: List<Lugar>, val t: Long)
 
@@ -133,6 +158,31 @@ fun iconoMiembro(ctx: Context, nombre: String): Drawable {
     return BitmapDrawable(ctx.resources, b)
 }
 
+/** Marcador numerado para los lugares cercanos; el elegido se ve más grande. */
+fun bitmapNumero(n: Int, color: Int, elegido: Boolean): Bitmap {
+    val tam = if (elegido) 128 else 92
+    val (b, c) = lienzo(tam)
+    val m = tam / 2f
+    c.drawCircle(m, m, m - 7f, relleno(color))
+    c.drawCircle(m, m, m - 7f, borde(0xFFFFFFFF.toInt(), if (elegido) 11f else 7f))
+    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = 0xFFFFFFFF.toInt(); textSize = tam * 0.4f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
+        setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
+    }
+    c.drawText(n.toString(), m, m + tam * 0.14f, t)
+    return b
+}
+
+/** Gota naranja con el símbolo del tipo de peligro. */
+fun bitmapPeligro(tipo: String): Bitmap {
+    val (b, c) = lienzo(104)
+    c.drawCircle(52f, 52f, 46f, relleno(0xFFFF7A00.toInt()))
+    c.drawCircle(52f, 52f, 46f, borde(0xFFFFFFFF.toInt(), 7f))
+    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f; textAlign = Paint.Align.CENTER }
+    c.drawText(simboloPeligro(tipo), 52f, 70f, t)
+    return b
+}
+
 fun iconoPeligro(ctx: Context): Drawable {
     val (b, c) = lienzo(96)
     val tri = poligono(48f, 6f, 90f, 84f, 6f, 84f)
@@ -210,8 +260,8 @@ object Nube {
                 val t = o.optLong("t")
                 val ya = System.currentTimeMillis()
                 // Solo tipos conocidos y de las últimas 24 horas: el canal es público.
-                if (tipo in TIPOS_PELIGRO && t > ya - 24L * 3600_000 && t < ya + 600_000 && peligros.size < 500) {
-                    peligros[id] = Peligro(id, tipo, o.getDouble("lat"), o.getDouble("lon"), t)
+                if (tipo in TIPOS_PELIGRO && t < ya + 600_000 && peligros.size < 500) {
+                    peligros[id] = Peligro(id, tipo, o.getDouble("lat"), o.getDouble("lon"), t, o.optInt("si"), o.optInt("no"))
                 }
                 return
             }
@@ -272,11 +322,11 @@ object Nube {
 
     private fun celda(v: Double) = floor(v * 2).toInt()
 
-    suspend fun reportar(tipo: String, lat: Double, lon: Double) = withContext(Dispatchers.IO) {
-        val ya = System.currentTimeMillis()
-        val id = java.util.UUID.randomUUID().toString().take(12)
-        val o = JSONObject().put("tipo", tipo).put("lat", lat).put("lon", lon).put("t", ya)
-        cliente().publicar("$RAIZ/p/${celda(lat)}/${celda(lon)}/$id", o.toString().toByteArray(), true)
+    /** Publica un reporte nuevo o actualizado (mismo id). */
+    suspend fun reportar(p: Peligro) = withContext(Dispatchers.IO) {
+        peligros[p.id] = p
+        val o = JSONObject().put("tipo", p.tipo).put("lat", p.lat).put("lon", p.lon).put("t", p.t).put("si", p.si).put("no", p.no)
+        cliente().publicar("$RAIZ/p/${celda(p.lat)}/${celda(p.lon)}/${p.id}", o.toString().toByteArray(), true)
     }
 
     /** Escucha las zonas cercanas (unos 80 km a la redonda) y devuelve lo recibido. */
@@ -284,8 +334,7 @@ object Nube {
         for (a in -1..1) for (b in -1..1) {
             cliente().suscribir("$RAIZ/p/${celda(lat) + a}/${celda(lon) + b}/+")
         }
-        val lim = System.currentTimeMillis() - 24L * 3600_000
-        peligros.values.filter { it.t > lim }
+        peligros.values.filter { it.vigente() }
     }
 }
 

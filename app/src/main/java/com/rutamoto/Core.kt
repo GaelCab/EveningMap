@@ -186,6 +186,14 @@ class Prefs(ctx: Context) {
         get() = p.getString("idEquipo", null)
             ?: java.util.UUID.randomUUID().toString().take(6).also { p.edit().putString("idEquipo", it).apply() }
 
+    var musicaApp: String
+        get() = p.getString("musicaApp", "") ?: ""
+        set(v) { p.edit().putString("musicaApp", v).apply() }
+
+    var miniMusica: Boolean
+        get() = p.getBoolean("miniMusica", true)
+        set(v) { p.edit().putBoolean("miniMusica", v).apply() }
+
     var mapaTipo: String
         get() = p.getString("mapaTipo", "relieve") ?: "relieve"
         set(v) { p.edit().putString("mapaTipo", v).apply() }

@@ -64,6 +64,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     private var rumbo = 0f
     private var ultimoCentrar = -1
     private var ultimoAjuste = 0
+    private var ultimoCercanos = 0
     private var navegaba = false
 
     init {
@@ -151,8 +152,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         }
         s.addImage("pin", drawable(R.drawable.ic_pin))
         s.addImage("bloqueo", drawable(R.drawable.ic_bloqueo))
-        s.addImage("peligro", iconoPeligro(ctx).toBitmap())
-        listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-yo").forEach {
+        listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-cercanos", "em-yo").forEach {
             s.addSource(GeoJsonSource(it))
         }
         val principal = Expression.eq(Expression.get("sel"), Expression.literal(1))
@@ -180,6 +180,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         s.addLayer(simbolos("em-l-bloqueos", "em-bloqueos", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-peligros", "em-peligros", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-miembros", "em-miembros", img, Property.ICON_ANCHOR_CENTER))
+        s.addLayer(simbolos("em-l-cercanos", "em-cercanos", img, Property.ICON_ANCHOR_CENTER))
         val yo = simbolos("em-l-yo", "em-yo", img, Property.ICON_ANCHOR_CENTER)
         yo.setProperties(
             PropertyFactory.iconRotate(Expression.get("r")),
@@ -246,13 +247,30 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         ui.destino?.let { paradas.add(punto(it.lat, it.lon, img("pin").put("n", it.nombre))) }
         poner(s, "em-paradas", paradas)
 
-        poner(s, "em-peligros", ui.peligros.map { punto(it.lat, it.lon, img("peligro").put("n", "Peligro: " + it.tipo)) })
+        poner(s, "em-peligros", ui.peligros.map {
+            val nombre = "pel-" + TIPOS_PELIGRO.indexOf(it.tipo)
+            if (s.getImage(nombre) == null) s.addImage(nombre, bitmapPeligro(it.tipo))
+            punto(it.lat, it.lon, img(nombre).put("id", it.id))
+        })
 
         poner(s, "em-miembros", ui.miembros.map {
             val nombre = "m-" + it.nombre
             if (s.getImage(nombre) == null) s.addImage(nombre, iconoMiembro(ctx, it.nombre).toBitmap())
             punto(it.lat, it.lon, img(nombre).put("n", it.nombre + " · " + it.vel.toInt() + " km/h"))
         })
+
+        poner(s, "em-cercanos", ui.cercanos.mapIndexed { i, l ->
+            val sel = i == ui.elegido
+            val nombre = "c" + i + (if (sel) "s" else "")
+            if (s.getImage(nombre) == null) {
+                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFFFF7A00.toInt() else 0xFF0047AB.toInt(), sel))
+            }
+            punto(l.lat, l.lon, img(nombre).put("i", i))
+        })
+        if (ui.cercanosN != ultimoCercanos) {
+            ultimoCercanos = ui.cercanosN
+            encuadrar(m, ui.cercanos.map { LatLng(it.lat, it.lon) } + listOfNotNull(ui.yo?.let { LatLng(it.lat, it.lon) }))
+        }
 
         val y = ui.yo
         if (y != null) {
@@ -309,6 +327,25 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
     private var ultimaCamara = ""
 
+    /** Aleja el mapa hasta que se vean todos los puntos, dejando libre la tarjeta de abajo. */
+    private fun encuadrar(m: MapLibreMap, puntos: List<LatLng>) {
+        if (puntos.size < 2) return
+        val caja = LatLngBounds.Builder()
+        puntos.forEach { caja.include(it) }
+        val d = ctx.resources.displayMetrics.density
+        mapa.post {
+            try {
+                @Suppress("DEPRECATION")
+                m.setPadding(0, 0, 0, 0)
+                m.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(caja.build(), (40 * d).toInt(), (90 * d).toInt(), (90 * d).toInt(), (300 * d).toInt()),
+                    900
+                )
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     private fun seguir(m: MapLibreMap, ui: Ui, meta: LatLng) {
         val centrar = ui.centrarN != ultimoCentrar
         val cambioModo = ui.navegando != navegaba
@@ -357,6 +394,13 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         val c = m.projection.toScreenLocation(p)
         val r = 18 * ctx.resources.displayMetrics.density
         val zona = RectF(c.x - r, c.y - r, c.x + r, c.y + r)
+        m.queryRenderedFeatures(zona, "em-l-cercanos").firstOrNull()?.let {
+            val i = it.getNumberProperty("i")?.toInt() ?: -1
+            if (i >= 0) {
+                vm.elegirCercano(i)
+                return
+            }
+        }
         m.queryRenderedFeatures(zona, "em-l-bloqueos").firstOrNull()?.let {
             val i = it.getNumberProperty("i")?.toInt() ?: -1
             if (i >= 0) {
@@ -364,7 +408,11 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 return
             }
         }
-        m.queryRenderedFeatures(zona, "em-l-peligros", "em-l-miembros", "em-l-paradas").firstOrNull()?.let {
+        m.queryRenderedFeatures(zona, "em-l-peligros").firstOrNull()?.let {
+            vm.verPeligro(it.getStringProperty("id") ?: "")
+            return
+        }
+        m.queryRenderedFeatures(zona, "em-l-miembros", "em-l-paradas").firstOrNull()?.let {
             vm.aviso(it.getStringProperty("n") ?: "")
             return
         }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad }
+enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica }
 
 data class AvisoApp(val id: Long, val app: String, val titulo: String, val texto: String)
 
@@ -41,6 +41,14 @@ data class Ui(
     val recientes: List<Favorito> = emptyList(),
     val limiteVel: Int = 0,
     val bloqueos: List<LatLon> = emptyList(),
+    val cercanos: List<Lugar> = emptyList(),
+    val elegido: Int = -1,
+    val cercanosN: Int = 0,
+    val verCategorias: Boolean = false,
+    val alerta: Peligro? = null,
+    val alertaDist: Int = 0,
+    val musicaApp: String = "",
+    val miniMusica: Boolean = true,
     val tramos: List<List<LatLon>> = emptyList(),
     val tramoModo: Boolean = false,
     val tramoA: LatLon? = null,
@@ -100,6 +108,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             apps = prefs.apps,
             favoritos = prefs.favoritos,
             mapaTipo = prefs.mapaTipo,
+            musicaApp = prefs.musicaApp,
+            miniMusica = prefs.miniMusica,
             rutasGuardadas = prefs.rutasGuardadas,
             recientes = prefs.recientes,
             limiteVel = prefs.limiteVel,
@@ -118,6 +128,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var trabajoRuta: Job? = null
     private var trabajoSugerir: Job? = null
     private var ultAlertaVel = 0L
+    private val votados = HashSet<String>()
     private val rezagados = HashSet<String>()
     private var trabajoAviso: Job? = null
     private var trabajoSeguir: Job? = null
@@ -237,20 +248,43 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
         // Primero tus favoritos que coincidan, al instante.
         val favs = _ui.value.favoritos
-            .filter { it.nombre.contains(t, ignoreCase = true) }
+            .filter { sinAcentos(it.nombre).contains(sinAcentos(t)) }
             .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") }
         if (favs.isNotEmpty()) _ui.update { it.copy(sugerencias = favs) }
         trabajoSugerir = viewModelScope.launch {
             delay(400)
             try {
                 val l = Net.sugerir(t, _ui.value.yo)
-                _ui.update { it.copy(sugerencias = (favs + l).take(8)) }
+                _ui.update { it.copy(sugerencias = sinRepetidos(favs + l).take(8)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Sin sugerencias; la tecla de buscar sigue funcionando.
             }
         }
+    }
+
+    private fun sinAcentos(t: String) =
+        java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+
+    /** Quita el mismo lugar devuelto dos veces (mismo nombre a menos de 150 m). */
+    private fun sinRepetidos(l: List<Lugar>): List<Lugar> {
+        val out = ArrayList<Lugar>()
+        for (x in l) {
+            val repetido = out.any {
+                sinAcentos(it.nombre) == sinAcentos(x.nombre) && dist(LatLon(it.lat, it.lon), LatLon(x.lat, x.lon)) < 150
+            }
+            if (!repetido) out.add(x)
+        }
+        return out
+    }
+
+    /** Pone los resultados de la búsqueda como números en el mapa. */
+    fun verEnMapa() {
+        val l = _ui.value.sugerencias
+        if (l.isEmpty()) return
+        trabajoSeguir?.cancel()
+        _ui.update { it.copy(cercanos = l, sugerencias = emptyList(), elegido = -1, siguiendo = false, cercanosN = it.cercanosN + 1) }
     }
 
     fun mostrarRecientes() {
@@ -266,16 +300,20 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
         trabajoSugerir?.cancel()
         trabajoSugerir = viewModelScope.launch {
-            _ui.update { it.copy(buscando = true) }
+            _ui.update { it.copy(buscando = true, sugerencias = emptyList(), verCategorias = false) }
+            aviso("Buscando: $nombre…", 2500)
             try {
                 val l = Net.cercanos(etiqueta, y).map {
-                    it.copy(
-                        nombre = if (it.nombre == "Lugar") nombre else it.nombre,
-                        detalle = fmtD(dist(y, LatLon(it.lat, it.lon))) + " · " + it.detalle
-                    )
+                    it.copy(nombre = if (it.nombre == "Lugar") nombre else it.nombre)
                 }
-                if (l.isEmpty()) aviso("No encontré $nombre cerca.")
-                _ui.update { it.copy(sugerencias = l) }
+                if (l.isEmpty()) {
+                    aviso("No encontré $nombre a 15 km.")
+                } else {
+                    trabajoSeguir?.cancel()
+                    _ui.update {
+                        it.copy(cercanos = l, elegido = -1, siguiendo = false, soloMapa = false, panel = Panel.Ninguno, cercanosN = it.cercanosN + 1)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -284,6 +322,65 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(buscando = false) }
             }
         }
+    }
+
+    // ---------- Música ----------
+    fun elegirAppMusica(pkg: String) {
+        prefs.musicaApp = pkg
+        prefs.miniMusica = true
+        MediaBridge.preferida = pkg
+        MediaBridge.iniciar(app)
+        _ui.update { it.copy(musicaApp = pkg, miniMusica = true, panel = Panel.Musica) }
+    }
+
+    fun setMiniMusica(v: Boolean) {
+        prefs.miniMusica = v
+        _ui.update { it.copy(miniMusica = v) }
+    }
+
+    fun toggleCategorias() {
+        _ui.update { it.copy(verCategorias = !it.verCategorias) }
+    }
+
+    fun elegirCercano(i: Int) {
+        _ui.update { it.copy(elegido = i) }
+    }
+
+    fun cerrarCercanos() {
+        _ui.update { it.copy(cercanos = emptyList(), elegido = -1) }
+        centrar()
+    }
+
+    /** Mete el lugar elegido a la ruta, en el orden que menos desvía. Sin ruta, va directo a él. */
+    fun agregarCercano() {
+        val s = _ui.value
+        val l = s.cercanos.getOrNull(s.elegido) ?: return
+        _ui.update { it.copy(cercanos = emptyList(), elegido = -1) }
+        val d = s.destino
+        if (d == null) {
+            elegirDestino(l)
+            return
+        }
+        val actuales = s.paradas.ifEmpty { listOf(d) }
+        val p = LatLon(l.lat, l.lon)
+        var mejor = 0
+        var costo = Double.MAX_VALUE
+        var antes = s.yo ?: p
+        // Solo antes del destino final: probar cada hueco.
+        actuales.forEachIndexed { i, sig ->
+            val b = LatLon(sig.lat, sig.lon)
+            val extra = dist(antes, p) + dist(p, b) - dist(antes, b)
+            if (extra < costo) {
+                costo = extra
+                mejor = i
+            }
+            antes = b
+        }
+        val nuevas = actuales.toMutableList().also { it.add(mejor, l) }
+        _ui.update { it.copy(rodadaOn = true, paradas = nuevas) }
+        aviso("Parada añadida: ${l.nombre}")
+        centrar()
+        calcular()
     }
 
     fun buscar(q: String, elegirPrimero: Boolean = false) {
@@ -306,7 +403,13 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 } catch (e: Exception) {
                     emptyList()
                 }
-                if (l.isEmpty()) l = Net.sugerir(t, _ui.value.yo)
+                try {
+                    l = sinRepetidos(l + Net.sugerir(t, _ui.value.yo))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (l.isEmpty()) throw e
+                }
                 if (l.isEmpty()) aviso("No encontré ese lugar. Agrega colonia o ciudad.")
                 if (elegirPrimero && l.isNotEmpty()) elegirDestino(l.first())
                 else _ui.update { it.copy(sugerencias = l) }
@@ -379,7 +482,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         detener()
         trabajoRuta?.cancel()
         _ui.update {
-            it.copy(destino = null, tramoModo = false, tramoA = null, paradas = emptyList(), rutas = emptyList(), actual = 0, sugerencias = emptyList(), calculando = false, panel = Panel.Ninguno)
+            it.copy(destino = null, cercanos = emptyList(), elegido = -1, tramoModo = false, tramoA = null, paradas = emptyList(), rutas = emptyList(), actual = 0, sugerencias = emptyList(), calculando = false, panel = Panel.Ninguno)
         }
         centrar()
     }
@@ -492,6 +595,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         if (s.panel != Panel.Ninguno) {
             _ui.update { it.copy(panel = Panel.Ninguno) }
+            return
+        }
+        if (s.cercanos.isNotEmpty()) {
+            _ui.update { it.copy(elegido = -1) }
             return
         }
         if (s.tramoModo) {
@@ -928,17 +1035,57 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val y = s.yo
         if (y == null) { aviso("Todavía no tengo tu ubicación."); return }
-        val local = Peligro("local" + System.currentTimeMillis(), tipo, y.lat, y.lon, System.currentTimeMillis())
-        peligrosAvisados.add(local.id)
-        _ui.update { it.copy(peligros = it.peligros + local, panel = Panel.Ninguno) }
+        // Si ya hay uno igual muy cerca, se confirma en vez de duplicarlo.
+        val igual = s.peligros.firstOrNull { it.tipo == tipo && dist(y, LatLon(it.lat, it.lon)) < 80 }
+        _ui.update { it.copy(panel = Panel.Ninguno) }
+        if (igual != null) {
+            votar(igual, true)
+            return
+        }
+        val nuevo = Peligro(java.util.UUID.randomUUID().toString().take(12), tipo, y.lat, y.lon, System.currentTimeMillis())
+        votados.add(nuevo.id)
+        peligrosAvisados.add(nuevo.id)
+        _ui.update { it.copy(peligros = it.peligros + nuevo) }
+        publicarPeligro(nuevo, "Reporte enviado: $tipo. ¡Gracias!")
+    }
+
+    private fun publicarPeligro(p: Peligro, listo: String) {
         viewModelScope.launch {
             try {
-                Nube.reportar(tipo, y.lat, y.lon)
-                aviso("Reporte enviado: $tipo.")
+                Nube.reportar(p)
+                aviso(listo)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                aviso("No se pudo enviar el reporte. Revisa internet.")
+                aviso("No se pudo enviar. Revisa internet.")
             }
         }
+    }
+
+    /** "Sigue ahí" alarga el reporte; dos "Ya no está" lo quitan. */
+    fun votar(p: Peligro, sigue: Boolean) {
+        _ui.update { it.copy(alerta = null) }
+        if (!votados.add(p.id)) {
+            aviso("Ya opinaste sobre este reporte.", 2500)
+            return
+        }
+        val nuevo = if (sigue) p.copy(si = p.si + 1, no = 0, t = System.currentTimeMillis()) else p.copy(no = p.no + 1)
+        _ui.update { s ->
+            val resto = s.peligros.filter { it.id != p.id }
+            s.copy(peligros = if (nuevo.vigente()) resto + nuevo else resto)
+        }
+        publicarPeligro(nuevo, if (sigue) "Confirmado, gracias." else "Anotado, gracias.")
+    }
+
+    fun verPeligro(id: String) {
+        val s = _ui.value
+        val p = s.peligros.firstOrNull { it.id == id } ?: return
+        val d = s.yo?.let { dist(it, LatLon(p.lat, p.lon)).toInt() } ?: 0
+        _ui.update { it.copy(alerta = p, alertaDist = d) }
+    }
+
+    fun cerrarAlerta() {
+        _ui.update { it.copy(alerta = null) }
     }
 
     private fun arrancarPeligros() {
@@ -950,11 +1097,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                     val lista = Nube.leerPeligros(y.lat, y.lon)
                     // Conserva tus reportes locales hasta que lleguen los del servidor.
                     _ui.update { s ->
-                        val propios = s.peligros.filter { p ->
-                            p.id.startsWith("local") && lista.none { it.tipo == p.tipo && dist(LatLon(it.lat, it.lon), LatLon(p.lat, p.lon)) < 20 }
-                        }
+                        // Conserva los tuyos que aún no regresan del servidor.
+                        val propios = s.peligros.filter { p -> p.id in votados && p.vigente() && lista.none { it.id == p.id } }
                         val nueva = lista + propios
-                        if (nueva.map { it.id }.toSet() == s.peligros.map { it.id }.toSet()) s else s.copy(peligros = nueva)
+                        if (nueva.toSet() == s.peligros.toSet()) s else s.copy(peligros = nueva)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -967,14 +1113,28 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private fun revisarPeligros(p: LatLon) {
         val s = _ui.value
+        // La tarjeta abierta va contando la distancia y se cierra al alejarte.
+        s.alerta?.let { a ->
+            val d = dist(p, LatLon(a.lat, a.lon)).toInt()
+            _ui.update { it.copy(alertaDist = d, alerta = if (d > 450 && s.velKmh > 10) null else it.alerta) }
+        }
         for (pe in s.peligros) {
             if (pe.id in peligrosAvisados) continue
-            if (dist(p, LatLon(pe.lat, pe.lon)) < 300) {
-                peligrosAvisados.add(pe.id)
-                aviso("Peligro adelante: ${pe.tipo}", 6000)
-                habla.decir("Precaución. ${pe.tipo} adelante.", interrumpir = false, forzar = true)
-                break
+            val d = dist(p, LatLon(pe.lat, pe.lon))
+            // Con velocidad se avisa antes, y solo de lo que está hacia adelante.
+            val alcance = max(300.0, s.velKmh / 3.6 * 20)
+            if (d > alcance) continue
+            if (s.velKmh > 10) {
+                val rumboA = Math.toDegrees(
+                    kotlin.math.atan2((pe.lon - p.lon) * kotlin.math.cos(Math.toRadians(p.lat)), pe.lat - p.lat)
+                )
+                val diferencia = kotlin.math.abs(((rumboA - s.rumbo + 540) % 360) - 180)
+                if (diferencia > 70 && d > 60) continue
             }
+            peligrosAvisados.add(pe.id)
+            _ui.update { it.copy(alerta = pe, alertaDist = d.toInt()) }
+            habla.decir("Precaución. ${pe.tipo} a ${fmtD(d)}.", interrumpir = false, forzar = true)
+            break
         }
     }
 
