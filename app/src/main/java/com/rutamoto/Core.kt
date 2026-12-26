@@ -240,17 +240,41 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("brilloNoche", true)
         set(v) { p.edit().putBoolean("brilloNoche", v).apply() }
 
-    var rendimiento: Int
-        get() = p.getInt("rendimiento", 0)
-        set(v) { p.edit().putInt("rendimiento", v).apply() }
+    private fun real(clave: String, antes: String, porDefecto: Float): Float =
+        if (p.contains(clave)) p.getFloat(clave, porDefecto)
+        else p.getInt(antes, porDefecto.toInt()).toFloat()
 
-    var tanque: Int
-        get() = p.getInt("tanque", 12)
-        set(v) { p.edit().putInt("tanque", v).apply() }
+    var rendimiento: Float
+        get() = real("rend2", "rendimiento", 0f)
+        set(v) { p.edit().putFloat("rend2", v).apply() }
+
+    var tanque: Float
+        get() = real("tanque2", "tanque", 12f)
+        set(v) { p.edit().putFloat("tanque2", v).apply() }
 
     var litros: Float
         get() = p.getFloat("litros", 12f)
         set(v) { p.edit().putFloat("litros", v).apply() }
+
+    var kmCarga: Float
+        get() = p.getFloat("kmCarga", 0f)
+        set(v) { p.edit().putFloat("kmCarga", v).apply() }
+
+    var kmDesdeLleno: Float
+        get() = p.getFloat("kmLleno", 0f)
+        set(v) { p.edit().putFloat("kmLleno", v).apply() }
+
+    var litrosDesdeLleno: Float
+        get() = p.getFloat("litrosLleno", 0f)
+        set(v) { p.edit().putFloat("litrosLleno", v).apply() }
+
+    var hayLleno: Boolean
+        get() = p.getBoolean("hayLleno", false)
+        set(v) { p.edit().putBoolean("hayLleno", v).apply() }
+
+    var medido: Float
+        get() = p.getFloat("medido", 0f)
+        set(v) { p.edit().putFloat("medido", v).apply() }
 
     var mapaTipo: String
         get() = p.getString("mapaTipo", "relieve") ?: "relieve"

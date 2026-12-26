@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
@@ -175,27 +177,6 @@ fun Boton(
         contentAlignment = Alignment.Center
     ) {
         Icon(icono, contentDescription = desc, tint = fg, modifier = Modifier.size(tam * 0.5f))
-    }
-}
-
-@Composable
-fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
-    val pal = LocalPal.current
-    val toque = remember { MutableInteractionSource() }
-    val presionado by toque.collectIsPressedAsState()
-    val escala by animateFloatAsState(if (presionado) 0.9f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "chip")
-    val fondo by animateColorAsState(if (activo) pal.primario else pal.chip, tween(250), label = "chipFondo")
-    Box(
-        Modifier
-            .graphicsLayer { scaleX = escala; scaleY = escala }
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(if (activo) pal.degradado() else Brush.verticalGradient(listOf(fondo, fondo.copy(alpha = 0.7f))))
-            .clickable(interactionSource = toque, indication = LocalIndication.current, onClick = onClick)
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        T(texto, 17, true, if (activo) pal.sobre else pal.texto)
     }
 }
 
@@ -738,7 +719,6 @@ fun TarjetaGiro(ui: Ui) {
 @Composable
 fun BarraNav(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
-    val m by MediaBridge.estado.collectAsState()
     val total = ui.rutas.getOrNull(ui.actual)?.km ?: 0.0
     val avance by animateFloatAsState(if (total > 0) (1.0 - ui.restKm / total).toFloat().coerceIn(0f, 1f) else 0f, tween(900), label = "avance")
     Tarjeta {
@@ -755,9 +735,7 @@ fun BarraNav(vm: AppVM, ui: Ui) {
                 T(fmtMin(ui.restSeg), 28, true)
                 T(fmtKm(ui.restKm) + " · " + hora(System.currentTimeMillis() + (ui.restSeg * 1000).toLong()), 16, false, pal.texto.copy(alpha = 0.85f), maxLines = 1)
             }
-            if (m.hay || m.sonando) {
-                Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Pausar o reproducir", { MediaBridge.playPausa() }, tam = 72.dp)
-            }
+            Boton(Icons.Rounded.AddLocationAlt, "Cambiar ruta o añadir parada", { vm.panel(Panel.Parada) }, tam = 72.dp, activo = true)
             Boton(Icons.Rounded.Stop, "Terminar ruta", { vm.detener() }, tam = 72.dp, fondo = Color(0xFFD93025), tinta = Color.White)
         }
     }
@@ -808,7 +786,7 @@ fun Controles(vm: AppVM, ui: Ui, holder: MapaHolder, conPestanas: Boolean) {
             Boton(Icons.Rounded.VisibilityOff, "Mapa completo", { vm.soloMapa(true) }, modifier = Modifier.aparecer(200))
         }
         if (conPestanas) {
-            Boton(Icons.Rounded.Groups, "Rodada", { vm.panel(Panel.Grupo) }, activo = ui.grupo.isNotBlank(), modifier = Modifier.aparecer(220))
+            Boton(Icons.Rounded.TwoWheeler, "Mi moto", { vm.panel(Panel.Moto) }, activo = ui.grupo.isNotBlank(), modifier = Modifier.aparecer(220))
             Boton(Icons.Rounded.LibraryMusic, "Música", { vm.panel(Panel.Musica) }, modifier = Modifier.aparecer(240))
             Boton(Icons.Rounded.Star, "Favoritos", { vm.panel(Panel.Favoritos) }, modifier = Modifier.aparecer(300))
             Boton(Icons.Rounded.Settings, "Ajustes", { vm.panel(Panel.Ajustes) }, modifier = Modifier.aparecer(360))
@@ -822,7 +800,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
     val forma = RoundedCornerShape(24.dp)
     val activa = when (ui.panel) {
         Panel.Musica, Panel.AppsMusica -> 1
-        Panel.Grupo -> 2
+        Panel.Moto, Panel.Grupo, Panel.Peligros, Panel.Seguridad -> 2
         Panel.Favoritos -> 3
         Panel.Ajustes, Panel.Apps -> 4
         else -> 0
@@ -841,7 +819,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
         Row(Modifier.fillMaxWidth()) {
             Pestana(Icons.Rounded.Map, "Mapa", activa == 0, Modifier.weight(1f)) { vm.panel(Panel.Ninguno) }
             Pestana(Icons.Rounded.MusicNote, "Música", activa == 1, Modifier.weight(1f)) { vm.panel(Panel.Musica) }
-            Pestana(Icons.Rounded.Groups, if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", activa == 2, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
+            Pestana(Icons.Rounded.TwoWheeler, "Moto", activa == 2, Modifier.weight(1f)) { vm.panel(Panel.Moto) }
             Pestana(Icons.Rounded.Star, "Favoritos", activa == 3, Modifier.weight(1f)) { vm.panel(Panel.Favoritos) }
             Pestana(Icons.Rounded.Settings, "Ajustes", activa == 4, Modifier.weight(1f)) { vm.panel(Panel.Ajustes) }
         }

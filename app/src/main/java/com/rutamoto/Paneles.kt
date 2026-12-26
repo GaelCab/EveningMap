@@ -3,6 +3,7 @@ package com.rutamoto
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.ui.draw.blur
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -116,6 +117,8 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
         ) { actual ->
         when (actual) {
             Panel.Musica -> PanelMusica(vm, ui, onAcceso)
+            Panel.Moto -> PanelMoto(vm, ui)
+            Panel.Parada -> PanelParada(vm, ui)
             Panel.AppsMusica -> PanelAppsMusica(vm, ui)
             Panel.Favoritos -> PanelFavoritos(vm, ui)
             Panel.Ajustes -> PanelAjustes(vm, ui, onAcceso)
@@ -139,22 +142,21 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     PanelContenedor("Música", vm) {
         LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (m.hay) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PortadaAnimada(m.portada, 220.dp)
-                    T(m.titulo, 24, true, maxLines = 2)
-                    T(m.artista, 18, false, pal.texto.copy(alpha = 0.8f), maxLines = 1)
-                    T(m.app, 14, true, pal.acento)
+            val forma = RoundedCornerShape(26.dp)
+            Box(Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.4f)).border(1.dp, pal.brillo(), forma)) {
+                m.portada?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize().blur(40.dp), contentScale = ContentScale.Crop, alpha = 0.4f) }
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PortadaAnimada(m.portada, 170.dp)
+                    T(if (m.hay) m.titulo else "Nada sonando", 20, true, maxLines = 2)
+                    T(if (m.hay) m.artista else "Dale reproducir en tu app de música", 14, false, pal.texto.copy(alpha = 0.75f), maxLines = 1)
                     BarraCancion(m)
-                    Ecualizador(m.sonando)
+                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Redondo(Icons.Rounded.SkipPrevious, "Anterior", 58.dp, false) { MediaBridge.anterior() }
+                        Redondo(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", 76.dp, true) { MediaBridge.playPausa() }
+                        Redondo(Icons.Rounded.SkipNext, "Siguiente", 58.dp, false) { MediaBridge.siguiente() }
+                    }
+                    if (m.hay) T(m.app, 12, true, pal.acento)
                 }
-            } else {
-                T("Abre tu app de música, dale reproducir una vez y regresa aquí.", 18)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Boton(Icons.Rounded.SkipPrevious, "Anterior", { MediaBridge.anterior() }, tam = 80.dp)
-                Boton(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", { MediaBridge.playPausa() }, tam = 96.dp, activo = true)
-                Boton(Icons.Rounded.SkipNext, "Siguiente", { MediaBridge.siguiente() }, tam = 80.dp)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chip("Abrir Spotify", false) { abrirApp(ctx, "com.spotify.music") }
@@ -281,19 +283,10 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
 fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     PanelContenedor("Ajustes", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AjustesMoto(vm, ui)
             Seccion("Tema")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Auto", ui.tema == "auto") { vm.setTema("auto") }
-                Chip("Oscuro", ui.tema == "oscuro") { vm.setTema("oscuro") }
-                Chip("Claro", ui.tema == "claro") { vm.setTema("claro") }
-            }
+            Selector(listOf("Auto" to "auto", "Oscuro" to "oscuro", "Claro" to "claro"), ui.tema) { vm.setTema(it) }
             FilaSwitch("Guía por voz", "Para el casco o el altavoz Bluetooth", ui.voz) { vm.setVoz(it) }
             FilaSwitch("Mapa gira contigo", "Tu dirección siempre hacia arriba", ui.rumboArriba) { vm.setRumboArriba(it) }
-            Seccion("Rutas para moto")
-            FilaSwitch("Evitar autopistas", "", ui.sinAutopistas) { vm.setSinAutopistas(it) }
-            FilaSwitch("Evitar peajes", "", ui.sinPeajes) { vm.setSinPeajes(it) }
-            FilaSwitch("Evitar caminos de tierra", "", ui.sinTierra) { vm.setSinTierra(it) }
             if (ui.bloqueos.isNotEmpty() || ui.tramos.isNotEmpty()) {
                 Chip("Quitar ${ui.bloqueos.size + ui.tramos.size} bloqueos", false) { vm.quitarBloqueos() }
             }

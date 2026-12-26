@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica }
+enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica, Moto, Parada }
 
 data class AvisoApp(val id: Long, val app: String, val titulo: String, val texto: String)
 
@@ -93,8 +93,10 @@ data class Ui(
     val simulacro: Boolean = false,
     val guantes: Boolean = false,
     val brilloNoche: Boolean = true,
-    val rendimiento: Int = 0,
-    val tanque: Int = 12,
+    val rendimiento: Float = 0f,
+    val tanque: Float = 12f,
+    val kmCarga: Float = 0f,
+    val rendimientoMedido: Float = 0f,
     val litros: Float = 12f,
     val gasolinaCorta: String? = null,
     val resumen: Resumen? = null,
@@ -135,6 +137,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             brilloNoche = prefs.brilloNoche,
             rendimiento = prefs.rendimiento,
             tanque = prefs.tanque,
+            kmCarga = prefs.kmCarga,
+            rendimientoMedido = prefs.medido,
             litros = prefs.litros,
             accesoAvisos = MediaBridge.tieneAcceso(app)
         )
@@ -172,6 +176,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var rutaPendiente = false
     private var puntoGas: LatLon? = null
     private var gasAvisada = false
+    private var reservaAvisada = false
     private val vistos = HashMap<String, Visto>()
 
     private class Visto(var nombre: String, var t: Long, var cuando: Long, var perdido: Boolean = false, var avisoLejos: Long = 0)
@@ -235,45 +240,115 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(brilloNoche = v) }
     }
 
-    fun setRendimiento(v: Int) {
-        prefs.rendimiento = v
+    fun setRendimiento(v: Float) {
+        val r = if (v <= 0f) 0f else v.coerceIn(5f, 150f)
+        prefs.rendimiento = r
         gasAvisada = false
-        _ui.update { it.copy(rendimiento = v, gasolinaCorta = null) }
+        reservaAvisada = false
+        _ui.update { it.copy(rendimiento = r, gasolinaCorta = null) }
+        revisarReserva()
     }
 
-    fun setTanque(v: Int) {
-        prefs.tanque = v
-        val l = min(_ui.value.litros, v.toFloat())
+    fun setTanque(v: Float) {
+        if (v < 1f) return
+        val t = v.coerceAtMost(60f)
+        prefs.tanque = t
+        ponerLitros(min(_ui.value.litros, t))
+        _ui.update { it.copy(tanque = t) }
+    }
+
+    private fun ponerLitros(l: Float) {
         prefs.litros = l
-        _ui.update { it.copy(tanque = v, litros = l) }
+        _ui.update { it.copy(litros = l) }
     }
 
+    private fun recargado() {
+        gasAvisada = false
+        reservaAvisada = false
+        _ui.update { it.copy(gasolinaCorta = null) }
+    }
+
+    /** Corrige a ojo lo que trae el tanque; ya no sirve para medir el rendimiento. */
     fun setNivel(f: Float) {
-        val l = _ui.value.tanque * f
-        prefs.litros = l
-        gasAvisada = false
-        _ui.update { it.copy(litros = l, gasolinaCorta = null) }
+        prefs.hayLleno = false
+        recargado()
+        ponerLitros(_ui.value.tanque * f)
+        revisarReserva()
+    }
+
+    /** Suma los litros cargados, o llena el tanque y mide el rendimiento entre dos llenados. */
+    fun cargarGasolina(litros: Float, lleno: Boolean) {
+        val s = _ui.value
+        if (!lleno && litros <= 0f) return
+        if (!lleno) {
+            prefs.litrosDesdeLleno += litros
+            ponerLitros((s.litros + litros).coerceAtMost(s.tanque))
+            aviso("Sumé $litros L.", 2500)
+        } else {
+            // Para llenarlo entró lo que faltaba; si no sabes cuánto fue, se usa la estimación.
+            val cargados = prefs.litrosDesdeLleno + (s.tanque - s.litros)
+            val km = prefs.kmDesdeLleno
+            if (prefs.hayLleno && km > 40f && cargados > 1f) {
+                val medido = km / cargados
+                if (medido in 8f..120f) {
+                    prefs.medido = medido
+                    _ui.update { it.copy(rendimientoMedido = medido) }
+                }
+            }
+            prefs.hayLleno = true
+            prefs.kmDesdeLleno = 0f
+            prefs.litrosDesdeLleno = 0f
+            ponerLitros(s.tanque)
+            aviso("Tanque lleno.", 2500)
+        }
+        prefs.kmCarga = 0f
+        _ui.update { it.copy(kmCarga = 0f) }
+        recargado()
+        revisarReserva()
+    }
+
+    fun usarMedido() {
+        val m = _ui.value.rendimientoMedido
+        if (m > 0f) setRendimiento(m)
+    }
+
+    /** Descuenta kilómetros andados (medidos por GPS o escritos a mano). */
+    fun sumarKm(km: Float) {
+        val s = _ui.value
+        if (km <= 0f || s.rendimiento <= 0f) return
+        prefs.kmCarga += km
+        prefs.kmDesdeLleno += km
+        _ui.update { it.copy(kmCarga = prefs.kmCarga) }
+        ponerLitros((s.litros - km / s.rendimiento).coerceAtLeast(0f))
+        revisarReserva()
+    }
+
+    private fun revisarReserva() {
+        val s = _ui.value
+        if (s.rendimiento <= 0f || reservaAvisada || !esPoca(s.litros, s.tanque, s.rendimiento)) return
+        reservaAvisada = true
+        val km = (s.litros * s.rendimiento).toInt()
+        _ui.update { it.copy(gasolinaCorta = "Te queda poca gasolina: unos $km km.") }
+        habla.decir("Te queda poca gasolina, para unos $km kilómetros.", interrumpir = false)
     }
 
     fun cerrarGasolina() = _ui.update { it.copy(gasolinaCorta = null) }
 
     private fun gastarGasolina(p: LatLon, vel: Float) {
         val s = _ui.value
-        if (s.rendimiento <= 0) return
+        if (s.rendimiento <= 0f) return
         val antes = puntoGas
         if (antes == null) { puntoGas = p; return }
         val d = dist(antes, p)
         if (vel < 3f || d < 20) return
         puntoGas = p
         if (d > 1000) return
-        val l = (s.litros - (d / 1000 / s.rendimiento).toFloat()).coerceAtLeast(0f)
-        prefs.litros = l
-        _ui.update { it.copy(litros = l) }
+        sumarKm((d / 1000).toFloat())
     }
 
     private fun revisarGasolina(km: Double) {
         val s = _ui.value
-        if (s.rendimiento <= 0 || gasAvisada) return
+        if (s.rendimiento <= 0f || gasAvisada) return
         val alcance = s.litros.toDouble() * s.rendimiento
         // Se deja un margen del 10 %.
         if (km <= alcance * 0.9) return
@@ -552,6 +627,27 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun cerrarCercanos() {
         _ui.update { it.copy(cercanos = emptyList(), elegido = -1) }
         centrar()
+    }
+
+    /** Parada nueva a mitad del camino: es la siguiente y después sigues a tu destino. */
+    fun agregarParada(l: Lugar) {
+        val s = _ui.value
+        val d = s.destino
+        if (d == null) { elegirDestino(l); return }
+        trabajoSugerir?.cancel()
+        val resto = s.paradas.ifEmpty { listOf(d) }
+        _ui.update { it.copy(paradas = listOf(l) + resto, rodadaOn = true, sugerencias = emptyList(), panel = Panel.Ninguno) }
+        aviso("Parada añadida: ${l.nombre}", 3000)
+        calcular()
+    }
+
+    fun saltarParada() {
+        val s = _ui.value
+        if (s.paradas.size <= 1) return
+        val quitada = s.paradas.first()
+        _ui.update { it.copy(paradas = it.paradas.drop(1), panel = Panel.Ninguno) }
+        aviso("Saltaste: ${quitada.nombre}", 3000)
+        calcular()
     }
 
     /** Mete el lugar elegido a la ruta, en el orden que menos desvía. Sin ruta, va directo a él. */
@@ -1480,3 +1576,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+/** Poca: queda 20 % del tanque o menos, o alcanza para menos de 40 km. */
+fun esPoca(litros: Float, tanque: Float, rendimiento: Float) =
+    litros <= tanque * 0.2f || litros * rendimiento < 40f

@@ -82,36 +82,6 @@ fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
     }
 }
 
-/** Sección de ajustes para moto: guantes, brillo y gasolina. */
-@Composable
-fun AjustesMoto(vm: AppVM, ui: Ui) {
-    val pal = LocalPal.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Seccion("En la moto")
-        FilaSwitch("Modo guantes", "Botones y letras más grandes", ui.guantes) { vm.setGuantes(it) }
-        FilaSwitch("Noche automática", "De noche baja el brillo y sube el contraste", ui.brilloNoche) { vm.setBrilloNoche(it) }
-        Seccion("Gasolina: rendimiento de tu moto")
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0, 20, 25, 30, 35, 40, 45, 50, 60).forEach { v ->
-                Chip(if (v == 0) "No calcular" else "$v km/L", ui.rendimiento == v) { vm.setRendimiento(v) }
-            }
-        }
-        if (ui.rendimiento > 0) {
-            Seccion("Capacidad del tanque")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5, 8, 10, 12, 15, 18, 21).forEach { v -> Chip("$v L", ui.tanque == v) { vm.setTanque(v) } }
-            }
-            Seccion("¿Cuánto trae ahora?")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Reserva" to 0.12f, "¼" to 0.25f, "½" to 0.5f, "¾" to 0.75f, "Lleno" to 1f).forEach { (n, f) ->
-                    Chip(n, false) { vm.setNivel(f) }
-                }
-            }
-            T("Aprox. ${String.format("%.1f", ui.litros)} L, alcanzan ${(ui.litros * ui.rendimiento).toInt()} km. Es una estimación: solo descuenta lo recorrido con la app activa.", 14, false, pal.texto.copy(alpha = 0.75f))
-        }
-    }
-}
-
 /** Botón ancho con ícono y nombre, fácil de tocar con guantes. */
 @Composable
 fun Grande(texto: String, icono: ImageVector, modifier: Modifier, onClick: () -> Unit) {
