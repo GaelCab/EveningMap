@@ -427,7 +427,7 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                         if (ui.navegando) Spacer(Modifier.weight(1f))
                         abajo()
                     }
-                    Spacer(Modifier.weight(1f))
+                    BotonSeguir(vm, ui, Modifier.weight(1f).fillMaxHeight())
                     if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
                     botones()
                 }
@@ -435,7 +435,7 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                 arriba()
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
-                    Spacer(Modifier.weight(1f))
+                    BotonSeguir(vm, ui, Modifier.weight(1f).fillMaxHeight())
                     botones()
                 }
                 abajo()
@@ -861,5 +861,34 @@ fun Pestana(icono: ImageVector, nombre: String, activa: Boolean, modifier: Modif
     ) {
         Icon(icono, contentDescription = nombre, tint = color, modifier = Modifier.size(32.dp).graphicsLayer { scaleX = tam; scaleY = tam })
         T(nombre, 12, true, color, maxLines = 1)
+    }
+}
+
+/** Botón grande para que el mapa vuelva contigo, abajo al centro. */
+@Composable
+fun BotonSeguir(vm: AppVM, ui: Ui, modifier: Modifier) {
+    val pal = LocalPal.current
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        // También sale con ruta o lugares en pantalla, porque ahí el mapa puede estar encuadrando otra zona.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = ui.yo != null && (!ui.siguiendo || ui.navegando || ui.rutas.isNotEmpty() || ui.cercanos.isNotEmpty()),
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut()
+        ) {
+            Row(
+                Modifier
+                    .height(64.dp)
+                    .clip(CircleShape)
+                    .background(pal.degradado())
+                    .border(1.dp, pal.brillo(), CircleShape)
+                    .pulsable { vm.centrar() }
+                    .padding(horizontal = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Navigation, contentDescription = null, tint = pal.sobre, modifier = Modifier.size(28.dp))
+                T("Seguir", 19, true, pal.sobre, maxLines = 1)
+            }
+        }
     }
 }
