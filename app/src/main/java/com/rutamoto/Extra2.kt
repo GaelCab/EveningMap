@@ -43,7 +43,7 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     ui.aviso?.let { texto ->
         // Píldora compacta para dejar ver el mapa.
         Row(
-            Modifier.clip(CircleShape).background(pal.panel).border(1.dp, pal.linea, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.sombra(30.dp, difusa = 16.dp, baja = 6.dp, fuerza = pal.fuerzaSombra).relieve(pal.panel, CircleShape, pal.oscuro).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -54,7 +54,7 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     ui.versionNueva?.let { url ->
         Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(52.dp).clip(CircleShape).background(pal.chip))
+                Image(painterResource(R.drawable.logo), null, Modifier.size(52.dp))
                 T("Hay una versión nueva de Evening Map", 16, true, modifier = Modifier.weight(1f), maxLines = 2)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,7 +80,7 @@ fun Mensajes(vm: AppVM, ui: Ui) {
         Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 D("Rodada completa", 24, pal.texto, Modifier.weight(1f), maxLines = 2)
-                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(64.dp).clip(CircleShape).background(pal.chip))
+                Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp))
             }
             D(fmtKm(r.km), 44)
             T(fmtMin(r.segTotal.toDouble()) + " en total", 18, true)
@@ -103,7 +103,7 @@ fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Grande(if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", Icons.Outlined.Groups, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
         Grande("Peligro", Icons.Outlined.Warning, Modifier.weight(1f), tinte = pal.alerta) { vm.panel(Panel.Peligros) }
-        Boton(if (menu) Icons.Outlined.Close else Icons.Outlined.Menu, "Menú", onMenu, tam = 64.dp, activo = menu, forma = RoundedCornerShape(18.dp))
+        Boton(if (menu) Icons.Outlined.Close else Icons.Outlined.Menu, "Menú", onMenu, tam = 64.dp, activo = menu, forma = RoundedCornerShape(22.dp))
     }
 }
 
@@ -111,9 +111,9 @@ fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
 @Composable
 fun Grande(texto: String, icono: ImageVector, modifier: Modifier, tinte: Color? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(18.dp)
+    val forma = RoundedCornerShape(22.dp)
     Row(
-        modifier.height(64.dp).clip(forma).background(pal.panel).border(1.dp, pal.linea, forma).pulsable(onClick),
+        modifier.height(64.dp).sombra(22.dp, difusa = 18.dp, baja = 8.dp, fuerza = pal.fuerzaSombra).relieve(pal.panel, forma, pal.oscuro).pulsable(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

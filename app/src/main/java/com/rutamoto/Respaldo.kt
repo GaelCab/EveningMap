@@ -24,7 +24,7 @@ object Respaldo {
                     val inicio = if (pts.isEmpty()) 0 else pts.size - 1
                     val linea = Net.decodificar(p.getString("geometry"))
                     if (pts.isEmpty()) pts.addAll(linea) else pts.addAll(linea.drop(1))
-                    val (texto, tipo) = indicacion(m.optString("type"), m.optString("modifier"), p.optString("name"), m.optInt("exit"))
+                    val (texto, tipo) = indicacion(m.optString("type"), m.optString("modifier"), listOf(p.optString("name"), p.optString("ref").substringBefore(';')).filter { it.isNotBlank() }.joinToString(", "), m.optInt("exit"))
                     man.add(Maniobra(texto, texto, tipo, p.optDouble("distance") / 1000, p.optDouble("duration"), inicio))
                 }
             }

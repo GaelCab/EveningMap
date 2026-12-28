@@ -95,8 +95,10 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
         Modifier
             .entrada(70f)
             .fillMaxSize()
-            .superficie(pal, forma, elevacion = 16.dp)
-            .padding(14.dp),
+            .clip(forma)
+            .background(pal.panel)
+            .border(1.dp, pal.linea, forma)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

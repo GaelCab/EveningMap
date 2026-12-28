@@ -156,7 +156,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 capa is FillExtrusionLayer -> capa.setProperties(PropertyFactory.fillExtrusionColor(manzana))
                 capa is LineLayer && (id.contains("road") || id.contains("highway") || id.contains("bridge") || id.contains("tunnel")) -> {
                     val grande = listOf("motorway", "trunk", "primary", "secondary", "major").any { id.contains(it) }
-                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF2D3D56.toInt() else 0xFF1E293B.toInt()
+                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF3A4A68.toInt() else 0xFF29354D.toInt()
                     capa.setProperties(PropertyFactory.lineColor(color))
                 }
                 capa is SymbolLayer -> capa.setProperties(
@@ -180,6 +180,25 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             s.addLayer(edificios)
         }
         if (pal.oscuro && s.getSource("openmaptiles") != null) oscurecer(s)
+        // Terracería y caminos sin pavimentar, punteados para distinguirlos de noche.
+        if (s.getSource("openmaptiles") != null && s.getLayer("em-tierra") == null) {
+            val tierra = LineLayer("em-tierra", "openmaptiles")
+            tierra.sourceLayer = "transportation"
+            tierra.minZoom = 11f
+            tierra.setFilter(
+                Expression.any(
+                    Expression.eq(Expression.get("class"), Expression.literal("track")),
+                    Expression.eq(Expression.get("surface"), Expression.literal("unpaved"))
+                )
+            )
+            tierra.setProperties(
+                PropertyFactory.lineColor(if (pal.oscuro) 0xFF8A93A8.toInt() else 0xFF8D7B62.toInt()),
+                PropertyFactory.lineWidth(1.8f),
+                PropertyFactory.lineDasharray(arrayOf(2f, 2f))
+            )
+            val nombres = s.layers.firstOrNull { it is SymbolLayer }?.id
+            if (nombres != null) s.addLayerBelow(tierra, nombres) else s.addLayer(tierra)
+        }
         s.addImage("pin", drawable(R.drawable.ic_pin))
         s.addImage("bloqueo", drawable(R.drawable.ic_bloqueo))
         listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-cercanos", "em-yo").forEach {
@@ -302,7 +321,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val sel = i == ui.elegido
             val nombre = "c" + i + (if (sel) "s" else "")
             if (s.getImage(nombre) == null) {
-                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF00A3FF.toInt() else 0xFF131A26.toInt(), sel))
+                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF7C5CE0.toInt() else 0xFF131A26.toInt(), sel))
             }
             punto(l.lat, l.lon, img(nombre).put("i", i))
         })
@@ -427,7 +446,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             addUpdateListener { a ->
                 val f = a.animatedValue as Float
                 estilo?.getLayer("em-pulso")?.setProperties(
-                    PropertyFactory.circleColor(0xFF00A3FF.toInt()),
+                    PropertyFactory.circleColor(0xFFA78BFA.toInt()),
                     PropertyFactory.circleRadius(16f + 30f * f),
                     PropertyFactory.circleOpacity(0.4f * (1f - f))
                 )

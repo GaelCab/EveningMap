@@ -1,5 +1,9 @@
 package com.rutamoto
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.res.painterResource
@@ -154,8 +158,7 @@ fun T(
         color = color,
         fontSize = tam.sp,
         fontFamily = Letra,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        fontFeatureSettings = "tnum",
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         // Los títulos grandes van un poco más juntos; las etiquetas chicas, más abiertas.
         letterSpacing = if (tam >= 24) (-0.5).sp else if (tam <= 13) 0.3.sp else 0.sp,
         maxLines = maxLines,
@@ -174,24 +177,24 @@ fun Boton(
     fondo: Color? = null,
     tinta: Color? = null,
     borde: Color? = null,
-    forma: Shape = CircleShape,
-    aro: Boolean = false
+    forma: Shape = CircleShape
 ) {
     val pal = LocalPal.current
-    val bg = fondo ?: if (activo) pal.chip else pal.panel
+    // Encendido: la cara se tiñe de morado y gana un aro.
+    val bg = fondo ?: if (activo) lerp(pal.panel, pal.secundario, 0.22f) else pal.panel
     val fg = tinta ?: if (activo) pal.secundario else pal.acento
     val toque = remember { MutableInteractionSource() }
     val presionado by toque.collectIsPressedAsState()
     val escala by animateFloatAsState(if (presionado) 0.92f else 1f, spring(Spring.DampingRatioNoBouncy), label = "boton")
     val bgAnim by animateColorAsState(bg, tween(200), label = "fondo")
+    val aro = borde ?: if (activo) pal.secundario.copy(alpha = 0.75f) else null
     Box(
         modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .shadow(if (activo) 16.dp else 12.dp, forma, ambientColor = (fondo ?: if (activo) pal.secundario else Color.Black).copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.55f))
-            .clip(forma)
-            .background(Brush.verticalGradient(listOf(bgAnim, bgAnim.copy(alpha = 0.88f))))
-            .border(if (aro || activo) 2.dp else 1.dp, borde ?: if (aro) Color.White.copy(alpha = 0.35f) else if (activo) pal.secundario else pal.linea, forma)
+            .sombra(if (forma == CircleShape) tam / 2 else 22.dp, difusa = 16.dp, baja = 6.dp, fuerza = pal.fuerzaSombra)
+            .relieve(bgAnim, forma, pal.oscuro)
+            .then(if (aro != null) Modifier.border(1.5.dp, aro, forma) else Modifier)
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -207,15 +210,17 @@ fun Tarjeta(
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(24.dp)
+    val forma = RoundedCornerShape(22.dp)
     Column(
         modifier
             .entrada()
             .fillMaxWidth()
-            .superficie(pal, forma, fondo, borde)
+            .sombra(22.dp, fuerza = pal.fuerzaSombra)
+            .relieve(fondo ?: pal.panel.copy(alpha = 0.96f), forma, pal.oscuro)
+            .then(if (borde != null) Modifier.border(1.dp, borde, forma) else Modifier)
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         content = contenido
     )
 }
@@ -230,7 +235,6 @@ fun D(texto: String, tam: Int, color: Color = LocalPal.current.texto, modifier: 
         fontSize = tam.sp,
         lineHeight = (tam * 1.2f).sp,
         fontFamily = Display,
-        fontFeatureSettings = "tnum",
         letterSpacing = 0.5.sp,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
@@ -243,6 +247,7 @@ fun Modifier.entrada(desde: Float = 40f): Modifier {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f)) }
     return this.graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = a.value.coerceIn(0f, 1f)
         translationY = (1f - a.value) * desde * density
     }
@@ -257,33 +262,9 @@ fun Modifier.aparecer(retraso: Int): Modifier {
         a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f))
     }
     return this.graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = a.value.coerceIn(0f, 1f)
         translationX = (1f - a.value) * -60f * density
-    }
-}
-
-/** Pantalla de bienvenida. */
-@Composable
-fun Bienvenida() {
-    val pal = LocalPal.current
-    var visible by remember { mutableStateOf(true) }
-    val alfa = remember { Animatable(1f) }
-    val zoom = remember { Animatable(0.4f) }
-    LaunchedEffect(Unit) {
-        zoom.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 200f))
-        delay(500)
-        alfa.animateTo(0f, tween(450))
-        visible = false
-    }
-    if (!visible) return
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = alfa.value }.background(pal.bg), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Image(painterResource(R.drawable.ic_gato), null, Modifier.size(180.dp).clip(CircleShape).background(pal.chip))
-            D("Evening Map", 40)
-        }
     }
 }
 
@@ -349,7 +330,6 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
                 (!ui.navegando && ui.sugerencias.isNotEmpty())
             val desenfoque by animateDpAsState(if (tapado) 24.dp else 0.dp, tween(350), label = "desenfoque")
             MapaView(holder, ui, pal, Modifier.fillMaxSize().then(if (desenfoque > 0.dp) Modifier.blur(desenfoque) else Modifier))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.28f)))))
             // Toda la interfaz va reducida (el mapa no); el modo guantes la agranda un poco.
             val densidad = LocalDensity.current
             val chica = Density(densidad.density * (if (ui.guantes) 0.9f else 0.76f), minOf(densidad.fontScale, 1f))
@@ -397,7 +377,7 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             // Arriba se deja un poco más para no pegarse a la barra de estado.
-            .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         var menu by remember { mutableStateOf(false) }
@@ -445,13 +425,20 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                         if (ui.navegando) Spacer(Modifier.weight(1f))
                         abajo()
                     }
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (verMusica) CapsulaMusica(vm, ui, onAcceso)
-                        BotonSeguir(vm, ui, Modifier, seguirPrincipal)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                        if (maxWidth >= 620.dp) Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (verMusica) CapsulaMusica(vm, ui, onAcceso, Modifier.widthIn(max = 470.dp).weight(1f, fill = false))
+                            BotonSeguir(vm, ui, Modifier, seguirPrincipal)
+                        } else Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (verMusica) CapsulaMusica(vm, ui, onAcceso, Modifier.widthIn(max = 470.dp))
+                            BotonSeguir(vm, ui, Modifier, seguirPrincipal)
+                        }
                     }
                     if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
                     botones()
@@ -702,17 +689,15 @@ fun HojaRuta(vm: AppVM, ui: Ui) {
             Column(Modifier.weight(1f)) {
                 val segundos by animateFloatAsState(r.seg.toFloat(), tween(600), label = "seg")
                 val kilometros by animateFloatAsState(r.km.toFloat(), tween(600), label = "km")
-                D(fmtMin(segundos.toDouble()), 38)
-                D(fmtKm(kilometros.toDouble()), 22)
+                Num(fmtMin(segundos.toDouble()), 40)
+                Num(fmtKm(kilometros.toDouble()), 22, FontWeight.SemiBold, pal.texto.copy(alpha = 0.9f))
                 T("Llegas a las " + hora(System.currentTimeMillis() + (r.seg * 1000).toLong()), 17, false, pal.texto.copy(alpha = 0.8f))
             }
             Box(
                 Modifier
                     .size(104.dp)
-                    .halo(pal.primario, CircleShape, 20.dp)
-                    .clip(CircleShape)
-                    .background(pal.degradado())
-                    .border(2.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                    .sombra(52.dp, difusa = 20.dp, baja = 6.dp, fuerza = 0.28f, tinte = pal.primario)
+                    .relieve(pal.primario, CircleShape, true, luz = 0.25f, bisel = 0.7f)
                     .clickable(onClickLabel = "Iniciar ruta") { vm.empezar() },
                 contentAlignment = Alignment.Center
             ) {
@@ -754,25 +739,28 @@ fun TarjetaGiro(ui: Ui) {
             val giro by animateFloatAsState(if (m != null) anguloGiro(m.tipo) else 0f, spring(dampingRatio = 0.5f, stiffness = 200f), label = "giro")
             val metros by animateIntAsState(ui.distSig.roundToInt(), tween(900), label = "metros")
             Box(
-                Modifier.size(84.dp).superficie(pal, CircleShape, pal.chip, elevacion = 10.dp),
+                Modifier.size(80.dp).relieve(pal.chip, RoundedCornerShape(18.dp), pal.oscuro),
                 contentAlignment = Alignment.Center
             ) {
                 if (m != null && m.tipo in 4..6) {
-                    Icon(Icons.Outlined.Place, contentDescription = null, tint = pal.primario, modifier = Modifier.size(58.dp))
+                    Icon(Icons.Outlined.Place, contentDescription = null, tint = pal.texto, modifier = Modifier.size(56.dp))
                 } else {
-                    Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = pal.primario, modifier = Modifier.size(58.dp).rotate(giro))
+                    Icon(
+                        Icons.Outlined.ArrowUpward,
+                        contentDescription = null,
+                        tint = pal.texto,
+                        modifier = Modifier.size(58.dp).rotate(giro)
+                    )
                 }
             }
             Column(Modifier.weight(1f)) {
-                D("En " + fmtD(metros.toDouble()), 38)
-                T(m?.instruccion ?: "Sigue la ruta", 21, true, pal.texto.copy(alpha = 0.9f), maxLines = 2)
-                codigoVia(m?.instruccion)?.let { codigo ->
-                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(pal.morado.copy(alpha = 0.25f)).border(1.dp, pal.morado.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        T(codigo, 14, true, pal.texto, maxLines = 1)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Num("EN " + fmtD(metros.toDouble()).uppercase(), 36, modifier = Modifier.weight(1f, fill = false))
+                    m?.let { codigoVia(it.instruccion) }?.let { InsigniaVia(it) }
                 }
+                T(m?.instruccion ?: "Sigue la ruta", 19, true, pal.texto.copy(alpha = 0.92f), maxLines = 2)
                 r?.maniobras?.getOrNull(ui.sig + 1)?.let { luego ->
-                    T("Luego: " + luego.instruccion, 14, false, pal.texto.copy(alpha = 0.65f), maxLines = 1)
+                    T("Luego: " + luego.instruccion, 14, false, pal.tenue, maxLines = 1)
                 }
             }
         }
@@ -782,21 +770,31 @@ fun TarjetaGiro(ui: Ui) {
 @Composable
 fun BarraNav(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
+    // En horizontal la columna es angosta: botones un poco menores y datos en dos líneas.
+    val angosta = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val lado = if (angosta) 58.dp else 66.dp
     Tarjeta {
         if (ui.miniMusica && !ui.musicaChica) TiraMusica(vm)
         BarraViaje(ui)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // El velocímetro es el ancla: lo más grande y pesado de la tarjeta.
+            Column(Modifier.widthIn(min = 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val vel by animateIntAsState(ui.velKmh.roundToInt(), tween(600), label = "vel")
-                D(vel.toString(), 54, if (ui.limiteVel > 0 && vel > ui.limiteVel) Color(0xFFFF5252) else pal.texto)
-                T("km/h", 15, true, pal.tenue)
+                Num(vel.toString(), 58, color = if (ui.limiteVel > 0 && vel > ui.limiteVel) Color(0xFFFF5252) else pal.texto)
+                T("km/h", 13, false, pal.tenue)
             }
+            Box(Modifier.width(1.dp).height(56.dp).background(pal.linea))
             Column(Modifier.weight(1f)) {
-                D(fmtMin(ui.restSeg), 30)
-                T(fmtKm(ui.restKm) + " · " + hora(System.currentTimeMillis() + (ui.restSeg * 1000).toLong()), 16, false, pal.texto.copy(alpha = 0.85f), maxLines = 1)
+                Num(fmtMin(ui.restSeg), 24, FontWeight.SemiBold)
+                val llegada = hora(System.currentTimeMillis() + (ui.restSeg * 1000).toLong())
+                val suave = pal.texto.copy(alpha = 0.78f)
+                if (angosta) {
+                    Num(fmtKm(ui.restKm), 15, FontWeight.Medium, suave)
+                    Num(llegada, 15, FontWeight.Medium, suave)
+                } else Num(fmtKm(ui.restKm) + " · " + llegada, 17, FontWeight.Medium, suave)
             }
-            Boton(Icons.Outlined.AddLocationAlt, "Cambiar ruta o añadir parada", { vm.panel(Panel.Parada) }, tam = 72.dp, fondo = pal.chip)
-            Boton(Icons.Outlined.Stop, "Terminar ruta", { vm.detener() }, tam = 72.dp, fondo = Color(0xFFD93025), tinta = Color.White, aro = true)
+            Boton(Icons.Outlined.AddLocationAlt, "Cambiar ruta o añadir parada", { vm.panel(Panel.Parada) }, tam = lado, fondo = pal.chip)
+            BotonDetener(lado) { vm.detener() }
         }
     }
 }
@@ -809,12 +807,15 @@ fun Velocimetro(ui: Ui) {
     val borde by animateColorAsState(if (pasado) Color(0xFFFF5252) else pal.linea, tween(300), label = "velBorde")
     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
         Column(
-            Modifier.entrada().size(96.dp).shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = pal.morado.copy(alpha = 0.3f)).clip(CircleShape).background(Brush.verticalGradient(listOf(pal.chip, pal.vidrio))).border(3.dp, borde, CircleShape),
+            Modifier.entrada().size(98.dp)
+                .sombra(49.dp, fuerza = pal.fuerzaSombra)
+                .relieve(pal.panel, CircleShape, pal.oscuro)
+                .border(4.dp, borde, CircleShape),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            D(vel.toString(), 36)
-            T("km/h", 12, true, pal.tenue)
+            Num(vel.toString(), 40)
+            T("km/h", 12, false, pal.tenue)
         }
     }
 }
@@ -834,15 +835,23 @@ fun Controles(vm: AppVM, ui: Ui, holder: MapaHolder, conPestanas: Boolean) {
     Column(
         Modifier
             .verticalScroll(rememberScrollState())
-            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Boton(Icons.Outlined.MyLocation, "Mi ubicación", { vm.centrar() }, activo = ui.siguiendo, modifier = Modifier.aparecer(0))
-        Spacer(Modifier.height(16.dp))
+        // Separa el centrado GPS del resto.
+        Box(Modifier.padding(vertical = 3.dp).width(28.dp).height(3.dp).clip(CircleShape).background(pal.tenue.copy(alpha = 0.45f)))
         Boton(Icons.Outlined.VisibilityOff, "Esconder interfaz", { vm.soloMapa(true) }, modifier = Modifier.aparecer(20))
-        if (!musicaALaVista) Boton(Icons.Outlined.MusicNote, "Mostrar música", {
-            if (enCercanos || (conRuta && !m.hay)) vm.panel(Panel.Musica) else vm.mostrarMusica()
-        }, modifier = Modifier.aparecer(30))
+        if (!musicaALaVista) Box(Modifier.aparecer(30), contentAlignment = Alignment.Center) {
+            Boton(Icons.Outlined.MusicNote, "Mostrar música", {
+                if (enCercanos || (conRuta && !m.hay)) vm.panel(Panel.Musica) else vm.mostrarMusica()
+            })
+            m.portada?.let { Image(it.asImageBitmap(), null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop) }
+        }
+        // Grupo de alertas y restricciones.
+        if (ui.navegando || ui.destino != null) Spacer(Modifier.height(4.dp))
         if (ui.navegando || ui.destino != null) Boton(Icons.Outlined.Warning, "Reportar peligro", { vm.panel(Panel.Peligros) }, modifier = Modifier.aparecer(60), tinta = pal.alerta)
         if (ui.navegando) Boton(Icons.Outlined.Block, "Tramo cerrado adelante", { vm.bloquearAdelante() }, modifier = Modifier.aparecer(120))
         Boton(if (mas) Icons.Outlined.Close else Icons.Outlined.MoreVert, "Más opciones", { mas = !mas }, activo = mas, modifier = Modifier.aparecer(180))
@@ -865,7 +874,7 @@ fun Controles(vm: AppVM, ui: Ui, holder: MapaHolder, conPestanas: Boolean) {
 @Composable
 fun Tabs(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(24.dp)
+    val forma = RoundedCornerShape(22.dp)
     val activa = when (ui.panel) {
         Panel.Musica, Panel.AppsMusica -> 1
         Panel.Moto, Panel.Grupo, Panel.Peligros, Panel.Seguridad -> 2
@@ -876,12 +885,13 @@ fun Tabs(vm: AppVM, ui: Ui) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .superficie(pal, forma)
+            .sombra(22.dp, fuerza = pal.fuerzaSombra)
+            .relieve(pal.panel, forma, pal.oscuro)
             .padding(4.dp)
     ) {
         val ancho = maxWidth / 5
         val x by animateDpAsState(ancho * activa, spring(dampingRatio = 0.7f, stiffness = 320f), label = "indicador")
-        Box(Modifier.offset(x = x).width(ancho).height(68.dp).shadow(10.dp, RoundedCornerShape(18.dp), ambientColor = pal.morado.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.5f)).clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(pal.chip, pal.panel))).border(1.dp, pal.brillo(), RoundedCornerShape(18.dp)))
+        Box(Modifier.offset(x = x).width(ancho).height(68.dp).clip(RoundedCornerShape(18.dp)).background(pal.chip))
         Row(Modifier.fillMaxWidth()) {
             Pestana(Icons.Outlined.Map, "Mapa", activa == 0, Modifier.weight(1f)) { vm.panel(Panel.Ninguno) }
             Pestana(Icons.Outlined.MusicNote, "Música", activa == 1, Modifier.weight(1f)) { vm.panel(Panel.Musica) }
@@ -925,10 +935,12 @@ fun BotonSeguir(vm: AppVM, ui: Ui, modifier: Modifier, principal: Boolean = true
         Row(
             Modifier
                 .height(64.dp)
-                .halo(if (principal) pal.primario else Color.Black, CircleShape, 18.dp)
-                .clip(CircleShape)
-                .background(if (principal) pal.degradado() else Brush.verticalGradient(listOf(pal.chip, pal.panel)))
-                .border(if (principal) 2.dp else 1.dp, if (principal) Color.White.copy(alpha = 0.45f) else pal.linea, CircleShape)
+                .then(if (principal) Modifier.sombra(32.dp, difusa = 22.dp, baja = 6.dp, fuerza = 0.28f, tinte = pal.primario) else Modifier)
+                .sombra(32.dp, difusa = 18.dp, baja = 8.dp, fuerza = pal.fuerzaSombra * 0.8f)
+                .relieve(
+                    if (principal) pal.primario else pal.panel, CircleShape, pal.oscuro || principal,
+                    luz = if (principal) 0.25f else 0.055f, bisel = if (principal) 0.7f else 0.13f
+                )
                 .pulsable { vm.centrar() }
                 .padding(horizontal = 36.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -940,7 +952,7 @@ fun BotonSeguir(vm: AppVM, ui: Ui, modifier: Modifier, principal: Boolean = true
     }
 }
 
-/** Avance del viaje: siguiente parada o destino, cuánto falta y la barra de punta a punta. */
+/** Avance del viaje: siguiente parada o destino y una barra con salida, paradas y meta. */
 @Composable
 fun BarraViaje(ui: Ui) {
     val pal = LocalPal.current
@@ -949,39 +961,47 @@ fun BarraViaje(ui: Ui) {
     val hayParada = ui.paradas.size > 1
     val nombre = (if (hayParada) ui.paradas.first().nombre else ui.destino?.nombre) ?: "Destino"
     val llegada = System.currentTimeMillis() + (ui.restSeg * 1000).toLong()
+    // Kilómetros que hay de cada parada intermedia a la meta, para ubicar su nodo.
+    val ruta = ui.rutas.getOrNull(ui.actual)
+    val paradas: List<Double> = remember(ruta, ui.paradas) {
+        val acum: DoubleArray? = ruta?.let { acumulados(it.pts) }
+        if (ruta == null || acum == null || acum.size < 2 || acum.last() <= 0) emptyList()
+        else ui.paradas.dropLast(1).map { p ->
+            val recorrido = proyectarEnRuta(LatLon(p.lat, p.lon), ruta.pts, acum).recorrido
+            ruta.km * ((acum.last() - recorrido) / acum.last()).coerceIn(0.0, 1.0)
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
             T(if (hayParada) "Siguiente parada" else "Destino", 12, false, pal.tenue)
             T(nombre, 18, true, maxLines = 1)
         }
-        T(fmtD(if (hayParada) ui.distParada else ui.restKm * 1000), 18, true, maxLines = 1)
+        Num(fmtD(if (hayParada) ui.distParada else ui.restKm * 1000), 20)
     }
     BoxWithConstraints(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(pal.chip).border(1.dp, pal.linea, CircleShape))
-        Box(Modifier.fillMaxWidth(avance).height(7.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(pal.secundario, pal.primario))))
-        val nodos = (ui.paradas.size + 1).coerceIn(2, 6)
-        for (i in 0 until nodos) {
-            val f = i.toFloat() / (nodos - 1)
-            val alcanzado = avance >= f
-            Box(
-                Modifier.offset(x = (maxWidth - 14.dp) * f).size(14.dp).clip(CircleShape)
-                    .background(if (alcanzado) pal.primario else pal.chip)
-                    .border(2.dp, if (alcanzado) Color.White.copy(alpha = 0.5f) else pal.tenue, CircleShape)
-            )
+        val largo = maxWidth - 18.dp
+        Box(Modifier.padding(horizontal = 9.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(pal.bg))
+        Box(Modifier.padding(start = 9.dp).width(largo * avance).height(6.dp).clip(CircleShape).background(pal.secundario))
+        // Salida.
+        Nodo(2.dp, pal.secundario, pal.secundario)
+        paradas.forEach { km ->
+            val pos = if (total > 0) (1.0 - km / total).toFloat().coerceIn(0f, 1f) else 0f
+            Nodo(largo * pos + 2.dp, if (pos <= avance) pal.secundario else pal.panel, if (pos <= avance) pal.secundario else pal.texto)
         }
-        Box(Modifier.offset(x = (maxWidth - 20.dp) * avance).size(20.dp).shadow(8.dp, CircleShape, ambientColor = pal.primario.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.5f)).clip(CircleShape).background(pal.primario).border(3.dp, pal.panel, CircleShape))
+        // Meta: cuadrada para distinguirla de las paradas.
+        Box(Modifier.offset(x = largo + 2.dp).size(14.dp).clip(RoundedCornerShape(4.dp)).background(pal.texto))
+        // Dónde vas.
+        Box(Modifier.offset(x = largo * avance).size(18.dp).clip(CircleShape).background(pal.texto).border(5.dp, pal.secundario, CircleShape))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        T(if (ui.salida > 0) "Salida " + hora(ui.salida) else "Salida", 12, false, pal.tenue)
-        T("${(avance * 100).roundToInt()} %", 12, true, pal.texto)
-        T("Llegada " + hora(llegada), 12, false, pal.tenue)
+        Num(if (ui.salida > 0) "Salida " + hora(ui.salida) else "Salida", 12, FontWeight.Medium, pal.tenue)
+        Num("${(avance * 100).roundToInt()} %", 12, FontWeight.SemiBold)
+        Num("Llegada " + hora(llegada), 12, FontWeight.Medium, pal.tenue)
     }
 }
 
-/** Código de vía (MEX 699, etc.) si la instrucción lo trae; no inventa datos. */
-fun codigoVia(instruccion: String?): String? {
-    if (instruccion == null) return null
-    val r = Regex("(?i)\\b(MEX|FED|EST|CARRETERA)\\s*-?\\s*(\\d{1,4})\\b")
-    val m = r.find(instruccion) ?: return null
-    return m.groupValues[1].uppercase() + " " + m.groupValues[2]
+/** Punto de la barra de viaje. */
+@Composable
+private fun Nodo(x: Dp, relleno: Color, aro: Color) {
+    Box(Modifier.offset(x = x).size(14.dp).clip(CircleShape).background(relleno).border(3.dp, aro, CircleShape))
 }

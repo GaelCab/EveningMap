@@ -1,5 +1,6 @@
 package com.rutamoto
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -32,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,7 +40,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
-/** Cara mate; encendida solo gana un borde azul. */
+/** Cara con relieve; encendida se tiñe de morado. */
 @Composable
 private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteractionSource): Modifier {
     val pal = LocalPal.current
@@ -49,10 +49,9 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val forma = RoundedCornerShape(radio.dp)
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
-        .shadow(if (activo) 14.dp else 8.dp, forma, ambientColor = (if (activo) pal.secundario else Color.Black).copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.5f))
-        .clip(forma)
-        .background(Brush.verticalGradient(listOf(pal.chip, pal.panel)))
-        .border(if (activo) 1.5.dp else 1.dp, if (activo) SolidColor(pal.secundario) else pal.brillo(), forma)
+        .sombra(radio.dp, difusa = 8.dp, baja = 3.dp, fuerza = pal.fuerzaSombra * 0.7f)
+        .relieve(if (activo) lerp(pal.chip, pal.secundario, 0.2f) else pal.chip, forma, pal.oscuro)
+        .then(if (activo) Modifier.border(1.5.dp, pal.secundario, forma) else Modifier)
 }
 
 @Composable
