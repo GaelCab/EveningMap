@@ -31,7 +31,6 @@ data class Pal(
     val ruta2: Color,
     val oscuro: Boolean,
     val luz: Color = Color(0xFF60A5FA),
-    val tenue: Color = Color(0xFF9AA8BE),
     /** Borde sutil para separar del mapa. */
     val linea: Color,
     /** Azul eléctrico, solo en detalles: GPS activo, filtros, progreso y enfoque. */
