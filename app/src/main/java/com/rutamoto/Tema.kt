@@ -172,3 +172,5 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
 
 @Composable
 private fun fundido(color: Color): Color = animateColorAsState(color, tween(600), label = "tema").value
+
+// Interfaz viva v2
