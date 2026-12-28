@@ -49,14 +49,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,134 +87,50 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** Ventana flotante de música: se arrastra, se hace burbuja o se oculta. */
+/** "Tu música" en tarjeta compacta y a todo lo ancho, sobre el botón Seguir. */
 @Composable
-fun VentanaMusica(vm: AppVM, ui: Ui, visible: Boolean, onAcceso: () -> Unit) {
-    val horizontal = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    // En horizontal o con una ruta en pantalla empieza como burbuja para no tapar.
-    var elegida by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val chica = elegida ?: (horizontal || ui.destino != null)
-    var x by rememberSaveable { mutableFloatStateOf(0f) }
-    var y by rememberSaveable { mutableFloatStateOf(0f) }
-    var medida by remember { mutableStateOf(IntSize.Zero) }
-    val abajo = if (horizontal) 96.dp else 200.dp
-
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
-        val d = LocalDensity.current
-        val libre = (constraints.maxWidth - medida.width).coerceAtLeast(0).toFloat()
-        // En horizontal nace a la derecha, junto a los botones.
-        val minX = if (horizontal) -libre else 0f
-        val maxX = if (horizontal) 0f else libre
-        val base = with(d) { abajo.toPx() }
-        val arriba = -(constraints.maxHeight - medida.height - base).coerceAtLeast(0f)
-        Box(
-            Modifier
-                .align(if (horizontal) Alignment.BottomEnd else Alignment.BottomStart)
-                .padding(bottom = abajo, end = if (horizontal) 84.dp else 0.dp)
-                .offset { IntOffset(x.coerceIn(minX, maxX).roundToInt(), y.coerceIn(arriba, base).roundToInt()) }
-                .onSizeChanged { medida = it }
-                .pointerInput(minX, maxX, arriba, base) {
-                    detectDragGestures { cambio, paso ->
-                        cambio.consume()
-                        x = (x + paso.x).coerceIn(minX, maxX)
-                        y = (y + paso.y).coerceIn(arriba, base)
-                    }
-                }
-        ) {
-            AnimatedVisibility(
-                visible,
-                enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), initialScale = 0.5f) + fadeIn(),
-                exit = scaleOut(tween(200), targetScale = 0.5f) + fadeOut(tween(200))
-            ) {
-                AnimatedContent(
-                    chica,
-                    transitionSpec = { (scaleIn(initialScale = 0.7f) + fadeIn(tween(250))) togetherWith (scaleOut(targetScale = 0.7f) + fadeOut(tween(150))) },
-                    label = "tamanoVentana"
-                ) { burbuja ->
-                    if (burbuja) Burbuja { elegida = false }
-                    else Ventana(vm, ui, onAcceso) { elegida = true }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Burbuja(onAbrir: () -> Unit) {
-    val pal = LocalPal.current
-    val m by MediaBridge.estado.collectAsState()
-    val giro = rememberInfiniteTransition(label = "disco")
-    val angulo by giro.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "angulo")
-    Box(
-        Modifier
-            .size(60.dp)
-            .clip(CircleShape)
-            .background(pal.panel)
-            .border(3.dp, pal.brillo(), CircleShape)
-            .clickable(onClickLabel = "Abrir música", onClick = onAbrir),
-        contentAlignment = Alignment.Center
-    ) {
-        val p = m.portada
-        if (p != null) Image(p.asImageBitmap(), "Portada", Modifier.size(54.dp).rotate(if (m.sonando) angulo else 0f).clip(CircleShape), contentScale = ContentScale.Crop)
-        else Icon(Icons.Rounded.MusicNote, "Música", tint = pal.acento, modifier = Modifier.size(28.dp))
-    }
-}
-
-@Composable
-private fun Ventana(vm: AppVM, ui: Ui, onAcceso: () -> Unit, onReducir: () -> Unit) {
+fun TarjetaMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier = Modifier) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
     val m by MediaBridge.estado.collectAsState()
-    val forma = RoundedCornerShape(22.dp)
-    Box(
-        Modifier
-            .width(236.dp)
-            .clip(forma)
-            .background(pal.panel)
-            .border(2.dp, pal.linea, forma)
-    ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PortadaAnimada(m.portada, 44.dp)
-                Column(Modifier.weight(1f).clickable { if (m.acceso) vm.panel(Panel.Musica) else onAcceso() }) {
-                    val app = if (ui.musicaApp.isNotBlank()) remember(ui.musicaApp) { nombreApp(ctx, ui.musicaApp) } else "Tu música"
-                    T(if (m.titulo.isNotBlank()) m.titulo else app, 13, true, maxLines = 1)
-                    T(
-                        if (!m.acceso) "Activar portada" else if (m.hay) m.artista else "Sin reproducir",
-                        11, false, pal.texto.copy(alpha = 0.7f), maxLines = 1
-                    )
-                }
-                Redondo(Icons.Rounded.KeyboardArrowDown, "Hacer burbuja", 30.dp, false, onReducir)
-                Redondo(Icons.Rounded.Close, "Desactivar ventana", 30.dp, false) { vm.setMiniMusica(false) }
+    Tarjeta(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PortadaAnimada(m.portada, 52.dp)
+            Column(Modifier.weight(1f).clickable { if (m.acceso) vm.panel(Panel.Musica) else onAcceso() }) {
+                val app = if (ui.musicaApp.isNotBlank()) remember(ui.musicaApp) { nombreApp(ctx, ui.musicaApp) } else "Tu música"
+                T(if (m.titulo.isNotBlank()) m.titulo else app, 16, true, maxLines = 1)
+                T(if (!m.acceso) "Activar portada" else if (m.hay) m.artista else "Sin reproducir", 13, false, pal.tenue, maxLines = 1)
             }
-            BarraCancion(m)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Redondo(Icons.Rounded.SkipPrevious, "Anterior", 44.dp, false) { MediaBridge.anterior() }
-                Redondo(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", 54.dp, true) { MediaBridge.playPausa() }
-                Redondo(Icons.Rounded.SkipNext, "Siguiente", 44.dp, false) { MediaBridge.siguiente() }
-                if (ui.musicaApp.isNotBlank()) Redondo(Icons.Rounded.OpenInNew, "Abrir app de música", 32.dp, false) { abrirApp(ctx, ui.musicaApp) }
-            }
+            Redondo(Icons.Outlined.SkipPrevious, "Anterior", 48.dp, false) { MediaBridge.anterior() }
+            Redondo(if (m.sonando) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Reproducir o pausar", 56.dp, true) { MediaBridge.playPausa() }
+            Redondo(Icons.Outlined.SkipNext, "Siguiente", 48.dp, false) { MediaBridge.siguiente() }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { BarraCancion(m) }
+            if (ui.musicaApp.isNotBlank()) Redondo(Icons.Outlined.OpenInNew, "Abrir app de música", 44.dp, false) { abrirApp(ctx, ui.musicaApp) }
+            Redondo(Icons.Outlined.KeyboardArrowDown, "Minimizar música", 44.dp, false) { vm.setMusicaChica(true) }
+            Redondo(Icons.Outlined.Close, "Cerrar música", 44.dp, false) { vm.setMiniMusica(false) }
         }
     }
 }
 
-/** Botón redondo de reproductor; el principal lleva el degradado y luz. */
+/** Botón redondo de reproductor; solo el principal va en lima. */
 @Composable
 fun Redondo(icono: ImageVector, desc: String, tam: Dp, principal: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
     val toque = remember { MutableInteractionSource() }
     val presionado by toque.collectIsPressedAsState()
-    val escala by animateFloatAsState(if (presionado) 0.85f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "redondo")
+    val escala by animateFloatAsState(if (presionado) 0.9f else 1f, spring(Spring.DampingRatioNoBouncy), label = "redondo")
     Box(
         Modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
             .clip(CircleShape)
-            .background(if (principal) pal.degradado() else SolidColor(pal.texto.copy(alpha = 0.09f)))
+            .background(if (principal) pal.primario else pal.chip)
             .clickable(interactionSource = toque, indication = null, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Crossfade(icono, label = "icono") { Icon(it, contentDescription = desc, tint = if (principal) pal.sobre else pal.texto, modifier = Modifier.size(tam * 0.55f)) }
+        Crossfade(icono, label = "icono") { Icon(it, contentDescription = desc, tint = if (principal) pal.sobre else pal.acento, modifier = Modifier.size(tam * 0.55f)) }
     }
 }
 
@@ -225,7 +141,7 @@ fun PortadaAnimada(portada: Bitmap?, tam: Dp) {
     Crossfade(portada, animationSpec = tween(500), label = "portada") { p ->
         Box(Modifier.size(tam).clip(RoundedCornerShape(16.dp)).background(pal.chip), contentAlignment = Alignment.Center) {
             if (p != null) Image(p.asImageBitmap(), "Portada", Modifier.size(tam), contentScale = ContentScale.Crop)
-            else Icon(Icons.Rounded.MusicNote, "Sin portada", tint = pal.acento, modifier = Modifier.size(tam / 2))
+            else Icon(Icons.Outlined.MusicNote, "Sin portada", tint = pal.tenue, modifier = Modifier.size(tam / 2))
         }
     }
 }
@@ -245,24 +161,25 @@ fun BarraCancion(m: Musica) {
     val extra = if (m.sonando && m.medidoEn > 0) ((ahora - m.medidoEn).coerceAtLeast(0) * m.velocidad).toLong() else 0L
     val avance = ((m.posicion + extra).toFloat() / m.duracion).coerceIn(0f, 1f)
     Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(pal.chip)) {
-        Box(Modifier.fillMaxWidth(avance).height(5.dp).background(pal.degradado()))
+        Box(Modifier.fillMaxWidth(avance).height(5.dp).background(pal.secundario))
     }
 }
 
 /** Música en una sola fila, para ir dentro del panel de ruta sin tapar los números. */
 @Composable
-fun TiraMusica() {
+fun TiraMusica(vm: AppVM) {
     val pal = LocalPal.current
     val m by MediaBridge.estado.collectAsState()
     if (!m.hay) return
     Row(
-        Modifier.fillMaxWidth().clip(CircleShape).background(pal.chip).border(1.5.dp, pal.secundario, CircleShape).padding(4.dp),
+        Modifier.fillMaxWidth().clip(CircleShape).background(pal.bg).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        PortadaAnimada(m.portada, 34.dp)
+        PortadaAnimada(m.portada, 40.dp)
         T(m.titulo, 14, true, modifier = Modifier.weight(1f), maxLines = 1)
-        Redondo(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", 40.dp, true) { MediaBridge.playPausa() }
-        Redondo(Icons.Rounded.SkipNext, "Siguiente", 40.dp, false) { MediaBridge.siguiente() }
+        Redondo(if (m.sonando) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Reproducir o pausar", 44.dp, false) { MediaBridge.playPausa() }
+        Redondo(Icons.Outlined.SkipNext, "Siguiente", 44.dp, false) { MediaBridge.siguiente() }
+        Redondo(Icons.Outlined.KeyboardArrowDown, "Minimizar música", 44.dp, false) { vm.setMusicaChica(true) }
     }
 }

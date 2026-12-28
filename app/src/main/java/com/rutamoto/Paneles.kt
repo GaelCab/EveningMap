@@ -1,12 +1,12 @@
 package com.rutamoto
 
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Water
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.CarCrash
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Water
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Construction
+import androidx.compose.material.icons.outlined.CarCrash
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -32,9 +32,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -64,13 +64,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -96,17 +96,15 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
             .entrada(70f)
             .fillMaxSize()
             .clip(forma)
-            // Deja ver un poco el mapa desenfocado.
-            .background(pal.panel.copy(alpha = 0.86f))
-            .luces(true)
-            .border(2.dp, pal.linea, forma)
+            .background(pal.panel)
+            .border(1.dp, pal.linea, forma)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (atras != Panel.Ninguno) Boton(Icons.Rounded.ArrowBack, "Atrás", { vm.panel(atras) }, tam = 56.dp)
+            if (atras != Panel.Ninguno) Boton(Icons.Outlined.ArrowBack, "Atrás", { vm.panel(atras) }, tam = 56.dp)
             Box(Modifier.weight(1f)) { T(titulo, 26, true) }
-            Boton(Icons.Rounded.Close, "Cerrar", { vm.panel(Panel.Ninguno) }, tam = 56.dp)
+            Boton(Icons.Outlined.Close, "Cerrar", { vm.panel(Panel.Ninguno) }, tam = 56.dp)
         }
         contenido()
     }
@@ -152,16 +150,16 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
         LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val forma = RoundedCornerShape(26.dp)
-            Box(Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.4f)).border(1.dp, pal.brillo(), forma)) {
+            Box(Modifier.fillMaxWidth().clip(forma).background(pal.bg)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PortadaAnimada(m.portada, 170.dp)
                     T(if (m.hay) m.titulo else "Nada sonando", 20, true, maxLines = 2)
                     T(if (m.hay) m.artista else "Dale reproducir en tu app de música", 14, false, pal.texto.copy(alpha = 0.75f), maxLines = 1)
                     BarraCancion(m)
                     Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Redondo(Icons.Rounded.SkipPrevious, "Anterior", 58.dp, false) { MediaBridge.anterior() }
-                        Redondo(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", 76.dp, true) { MediaBridge.playPausa() }
-                        Redondo(Icons.Rounded.SkipNext, "Siguiente", 58.dp, false) { MediaBridge.siguiente() }
+                        Redondo(Icons.Outlined.SkipPrevious, "Anterior", 58.dp, false) { MediaBridge.anterior() }
+                        Redondo(if (m.sonando) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Reproducir o pausar", 76.dp, true) { MediaBridge.playPausa() }
+                        Redondo(Icons.Outlined.SkipNext, "Siguiente", 58.dp, false) { MediaBridge.siguiente() }
                     }
                     if (m.hay) T(m.app, 12, true, pal.acento)
                 }
@@ -175,7 +173,7 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                 }
                 Chip("Otra app…", false) { vm.panel(Panel.AppsMusica) }
             }
-            FilaSwitch("Ventana flotante", "Portada y controles sobre el mapa; arrástrala a donde quieras", ui.miniMusica) { vm.setMiniMusica(it) }
+            FilaSwitch("Tarjeta de música", "Portada y controles abajo del mapa", ui.miniMusica) { vm.setMiniMusica(it) }
             if (!m.acceso) {
                 T("Para ver la canción y la portada, activa el acceso a notificaciones. Si Android lo muestra bloqueado: abre Info de la app, toca los tres puntos y elige Permitir configuración restringida.", 15, false, pal.texto.copy(alpha = 0.8f))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -259,7 +257,7 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
                                 vm.panel(Panel.Ninguno)
                             }
                         }
-                        Boton(Icons.Rounded.Close, "Quitar", { vm.quitarFavorito(i) }, tam = 52.dp)
+                        Boton(Icons.Outlined.Close, "Quitar", { vm.quitarFavorito(i) }, tam = 52.dp)
                     }
                 }
             }
@@ -283,7 +281,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
         Switch(
             checked = valor,
             onCheckedChange = onCambio,
-            colors = SwitchDefaults.colors(checkedTrackColor = pal.primario, checkedThumbColor = pal.sobre)
+            colors = SwitchDefaults.colors(checkedTrackColor = pal.secundario, checkedThumbColor = Color.White)
         )
     }
 }
@@ -393,7 +391,7 @@ fun Campo(valor: String, etiqueta: String, onCambio: (String) -> Unit, modifier:
             onValueChange = onCambio,
             singleLine = true,
             textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-            cursorBrush = SolidColor(pal.acento),
+            cursorBrush = SolidColor(pal.secundario),
             keyboardOptions = KeyboardOptions(keyboardType = teclado),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { campo ->
@@ -421,8 +419,8 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
                         Modifier
                             .size(92.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (sel) pal.primario.copy(alpha = 0.55f) else pal.chip)
-                            .border(if (sel) 3.dp else 1.dp, if (sel) pal.acento else pal.acento.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                            .background(pal.chip)
+                            .border(if (sel) 2.dp else 1.dp, if (sel) pal.secundario else pal.linea, RoundedCornerShape(18.dp))
                             .clickable { vm.setIcono(f) },
                         contentAlignment = Alignment.Center
                     ) { Image(img, f, Modifier.size(64.dp)) }
@@ -436,7 +434,7 @@ fun PanelIcono(vm: AppVM, ui: Ui) {
                             .size(60.dp)
                             .clip(CircleShape)
                             .background(Color(c))
-                            .border(if (i == ui.colorIcono) 5.dp else 1.dp, if (i == ui.colorIcono) pal.texto else pal.acento.copy(alpha = 0.4f), CircleShape)
+                            .border(if (i == ui.colorIcono) 5.dp else 1.dp, if (i == ui.colorIcono) pal.texto else pal.linea, CircleShape)
                             .clickable { vm.setColorIcono(i) }
                     )
                 }
@@ -508,8 +506,8 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
                 Row(Modifier.aparecer(i * 60).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     T((i + 1).toString(), 20, true, pal.acento)
                     Box(Modifier.weight(1f)) { T(l.nombre, 18, true, maxLines = 1) }
-                    if (i > 0) Boton(Icons.Rounded.KeyboardArrowUp, "Subir parada", { vm.subirParada(i) }, tam = 52.dp)
-                    Boton(Icons.Rounded.Delete, "Quitar parada", { vm.quitarParada(i) }, tam = 52.dp)
+                    if (i > 0) Boton(Icons.Outlined.KeyboardArrowUp, "Subir parada", { vm.subirParada(i) }, tam = 52.dp)
+                    Boton(Icons.Outlined.Delete, "Quitar parada", { vm.quitarParada(i) }, tam = 52.dp)
                 }
             }
             if (ui.paradas.isNotEmpty() || ui.destino != null) Chip("Guardar esta ruta", false) { vm.guardarRuta() }
@@ -520,7 +518,7 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
                         T(r.nombre, 18, true, maxLines = 1)
                         T("${r.paradas.size} parada(s) · toca para cargar", 14, false, pal.texto.copy(alpha = 0.7f))
                     }
-                    Boton(Icons.Rounded.Delete, "Borrar ruta", { vm.borrarRuta(i) }, tam = 52.dp)
+                    Boton(Icons.Outlined.Delete, "Borrar ruta", { vm.borrarRuta(i) }, tam = 52.dp)
                 }
             }
             if (ui.rodadaOn && ui.paradas.isEmpty()) T("Cierra este panel y busca el primer lugar.", 16, false, pal.texto.copy(alpha = 0.75f))
@@ -544,15 +542,15 @@ fun Seccion(titulo: String) {
     T(titulo.uppercase(), 13, true, pal.acento, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp))
 }
 
-/** Ícono y color de cada tipo de peligro. */
-private fun aspectoPeligro(tipo: String): Pair<ImageVector, Color> = when (tipo) {
-    "Accidente" -> Icons.Rounded.CarCrash to Color(0xFFFF4D5E)
-    "Obra" -> Icons.Rounded.Construction to Color(0xFFFFB020)
-    "Gravilla o aceite" -> Icons.Rounded.WaterDrop to Color(0xFFB57BFF)
-    "Inundación" -> Icons.Rounded.Water to Color(0xFF2FB8FF)
-    "Zona insegura" -> Icons.Rounded.Shield to Color(0xFFFF4FA3)
-    "Animal en el camino" -> Icons.Rounded.Pets to Color(0xFF35C98A)
-    else -> Icons.Rounded.Warning to Color(0xFFFF7A00)
+/** Ícono de cada tipo de peligro. */
+fun iconoDeTipo(tipo: String): ImageVector = when (tipo) {
+    "Accidente" -> Icons.Outlined.CarCrash
+    "Obra" -> Icons.Outlined.Construction
+    "Gravilla o aceite" -> Icons.Outlined.WaterDrop
+    "Inundación" -> Icons.Outlined.Water
+    "Zona insegura" -> Icons.Outlined.Shield
+    "Animal en el camino" -> Icons.Outlined.Pets
+    else -> Icons.Outlined.Warning
 }
 
 @Composable
@@ -567,15 +565,14 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                         .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
                         .height(62.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(pal.chip.copy(alpha = 0.45f))
+                        .background(pal.bg)
                         .pulsable { vm.reportarPeligro(t) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val (icono, color) = aspectoPeligro(t)
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        Icon(icono, contentDescription = null, tint = color)
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(pal.alerta.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                        Icon(iconoDeTipo(t), contentDescription = null, tint = pal.alerta)
                     }
                     T(t, 20, true)
                 }
@@ -601,7 +598,7 @@ fun PanelSeguridad(vm: AppVM, ui: Ui) {
                         T(c.nombre, 19, true, maxLines = 1)
                         T(c.tel, 15, false, pal.texto.copy(alpha = 0.75f))
                     }
-                    Boton(Icons.Rounded.Delete, "Quitar contacto", { vm.quitarContacto(i) }, tam = 52.dp)
+                    Boton(Icons.Outlined.Delete, "Quitar contacto", { vm.quitarContacto(i) }, tam = 52.dp)
                 }
             }
             Campo(nombre, "Nombre", { nombre = it })

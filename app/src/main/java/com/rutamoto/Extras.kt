@@ -62,7 +62,7 @@ val TIPOS_PELIGRO = listOf(
 val FORMAS = listOf("flecha", "moto", "punto", "cohete", "rombo", "estrella")
 
 val COLORES = listOf(
-    0xFF8FB300.toInt(), 0xFFFF7A00.toInt(), 0xFFB6FF2E.toInt(),
+    0xFF00A3FF.toInt(), 0xFFFF7A00.toInt(), 0xFFB6FF2E.toInt(),
     0xFF00BCD4.toInt(), 0xFFE040FB.toInt(), 0xFFFFFFFF.toInt()
 )
 
@@ -176,8 +176,8 @@ fun bitmapNumero(n: Int, color: Int, elegido: Boolean): Bitmap {
 /** Gota naranja con el símbolo del tipo de peligro. */
 fun bitmapPeligro(tipo: String): Bitmap {
     val (b, c) = lienzo(104)
-    c.drawCircle(52f, 52f, 46f, relleno(0xFFFF7A00.toInt()))
-    c.drawCircle(52f, 52f, 46f, borde(0xFFFFFFFF.toInt(), 7f))
+    c.drawCircle(52f, 52f, 46f, relleno(0xFF131A26.toInt()))
+    c.drawCircle(52f, 52f, 46f, borde(0xFFFFB020.toInt(), 7f))
     val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f; textAlign = Paint.Align.CENTER }
     c.drawText(simboloPeligro(tipo), 52f, 70f, t)
     return b

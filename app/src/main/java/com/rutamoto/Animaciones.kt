@@ -1,9 +1,12 @@
 package com.rutamoto
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -32,21 +35,15 @@ fun Modifier.pulsable(onClick: () -> Unit): Modifier {
         .clickable(interactionSource = toque, indication = LocalIndication.current, onClick = onClick)
 }
 
-/** Manchas de luz difusa, morada y lima, que dan vida a las superficies oscuras. */
-@Composable
-fun Modifier.luces(activas: Boolean): Modifier {
-    val pal = LocalPal.current
-    if (!activas) return this
-    val fuerza = if (pal.oscuro) 1f else 0.45f
-    return this.drawBehind {
-        val radio = size.maxDimension * 0.6f
-        listOf(
-            pal.secundario.copy(alpha = 0.34f * fuerza) to Offset(size.width * 0.95f, 0f),
-            pal.primario.copy(alpha = 0.14f * fuerza) to Offset(0f, size.height)
-        ).forEach { (color, centro) ->
-            drawRect(Brush.radialGradient(listOf(color, Color.Transparent), center = centro, radius = radio))
-        }
-        // Un filo de luz arriba, como reflejo.
-        drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.07f * fuerza), 0.25f to Color.Transparent))
+/** Desvanece el borde derecho de una fila que se desliza, para que nada se vea cortado de golpe. */
+fun Modifier.desvanecer(estado: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    if (estado.value < estado.maxValue) {
+        val ancho = 44.dp.toPx()
+        drawRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color), startX = size.width - ancho, endX = size.width),
+            topLeft = Offset(size.width - ancho, 0f),
+            size = Size(ancho, size.height)
+        )
     }
 }

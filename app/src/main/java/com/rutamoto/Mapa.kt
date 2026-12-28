@@ -1,5 +1,6 @@
 package com.rutamoto
 
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.BackgroundLayer
 import android.animation.ValueAnimator
 import android.content.Context
@@ -141,18 +142,25 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
     private fun drawable(id: Int): Bitmap = ContextCompat.getDrawable(ctx, id)!!.toBitmap()
 
-    /** Mapa plano: fondo negro, calles grises y nombres discretos para que resalte la ruta. */
+    /** Mapa nocturno: azul profundo, manzanas visibles, calles pizarra y nombres discretos. */
     private fun oscurecer(s: Style) {
+        val fondo = 0xFF0B0F17.toInt()
+        val manzana = 0xFF0F1622.toInt()
         s.layers.forEach { capa ->
             val id = capa.id
             when {
-                capa is BackgroundLayer -> capa.setProperties(PropertyFactory.backgroundColor(0xFF000000.toInt()))
+                capa is BackgroundLayer -> capa.setProperties(PropertyFactory.backgroundColor(fondo))
+                capa is FillLayer -> capa.setProperties(
+                    PropertyFactory.fillColor(if (id.contains("water")) 0xFF0A1A2B.toInt() else manzana)
+                )
+                capa is FillExtrusionLayer -> capa.setProperties(PropertyFactory.fillExtrusionColor(manzana))
                 capa is LineLayer && (id.contains("road") || id.contains("highway") || id.contains("bridge") || id.contains("tunnel")) -> {
-                    val grande = id.contains("motorway") || id.contains("trunk") || id.contains("primary") || id.contains("major")
-                    capa.setProperties(PropertyFactory.lineColor(if (grande) 0xFF2C2C33.toInt() else 0xFF1D1D22.toInt()))
+                    val grande = listOf("motorway", "trunk", "primary", "secondary", "major").any { id.contains(it) }
+                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF2D3D56.toInt() else 0xFF1E293B.toInt()
+                    capa.setProperties(PropertyFactory.lineColor(color))
                 }
                 capa is SymbolLayer -> capa.setProperties(
-                    PropertyFactory.textColor(0xFF6A6A75.toInt()), PropertyFactory.textHaloColor(0xFF000000.toInt())
+                    PropertyFactory.textColor(0xFF64748B.toInt()), PropertyFactory.textHaloColor(fondo)
                 )
             }
         }
@@ -165,7 +173,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF16161B.toInt() else 0xFFE8E8EE.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF0F1622.toInt() else 0xFFE2E8F0.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
@@ -186,7 +194,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", 0xFF000000.toInt(), 16f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", 0xFF0B0F17.toInt(), 16f).withFilter(principal))
         s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
@@ -294,7 +302,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val sel = i == ui.elegido
             val nombre = "c" + i + (if (sel) "s" else "")
             if (s.getImage(nombre) == null) {
-                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF6E8A00.toInt() else 0xFF1C1C1C.toInt(), sel))
+                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF00A3FF.toInt() else 0xFF131A26.toInt(), sel))
             }
             punto(l.lat, l.lon, img(nombre).put("i", i))
         })
@@ -419,7 +427,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             addUpdateListener { a ->
                 val f = a.animatedValue as Float
                 estilo?.getLayer("em-pulso")?.setProperties(
-                    PropertyFactory.circleColor(color),
+                    PropertyFactory.circleColor(0xFF00A3FF.toInt()),
                     PropertyFactory.circleRadius(16f + 30f * f),
                     PropertyFactory.circleOpacity(0.4f * (1f - f))
                 )

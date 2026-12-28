@@ -15,13 +15,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.LocalCafe
-import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,17 +45,17 @@ fun PanelParada(vm: AppVM, ui: Ui) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val fila = Modifier.fillMaxWidth()
             Row(fila, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mosaico("Gasolina", Icons.Rounded.LocalGasStation, true, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:fuel", "Gasolinera") }
-                Mosaico("Comida", Icons.Rounded.Restaurant, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:restaurant", "Restaurante") }
+                Mosaico("Gasolina", Icons.Outlined.LocalGasStation, true, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:fuel", "Gasolinera") }
+                Mosaico("Comida", Icons.Outlined.Restaurant, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:restaurant", "Restaurante") }
             }
             Row(fila, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mosaico("Taller", Icons.Rounded.Build, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("shop:motorcycle", "Taller de motos") }
-                Mosaico("Café", Icons.Rounded.LocalCafe, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:cafe", "Café") }
+                Mosaico("Taller", Icons.Outlined.Build, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("shop:motorcycle", "Taller de motos") }
+                Mosaico("Café", Icons.Outlined.LocalCafe, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.buscarCercanos("amenity:cafe", "Café") }
             }
             Row(fila, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mosaico("Otro camino", Icons.Rounded.AltRoute, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.bloquearAdelante() }
-                if (ui.paradas.size > 1) Mosaico("Saltar parada", Icons.Rounded.SkipNext, false, Modifier.weight(1f)) { vm.saltarParada() }
-                else Mosaico("Evitar tramo", Icons.Rounded.Block, ui.tramoModo, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.toggleTramo() }
+                Mosaico("Otro camino", Icons.Outlined.AltRoute, false, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.bloquearAdelante() }
+                if (ui.paradas.size > 1) Mosaico("Saltar parada", Icons.Outlined.SkipNext, false, Modifier.weight(1f)) { vm.saltarParada() }
+                else Mosaico("Evitar tramo", Icons.Outlined.Block, ui.tramoModo, Modifier.weight(1f)) { vm.panel(Panel.Ninguno); vm.toggleTramo() }
             }
             T("Añadir parada", 16, true, pal.acento)
             BasicTextField(
@@ -63,7 +63,7 @@ fun PanelParada(vm: AppVM, ui: Ui) {
                 onValueChange = { if (it != texto) { texto = it; vm.sugerir(it) } },
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 20.sp),
-                cursorBrush = SolidColor(pal.acento),
+                cursorBrush = SolidColor(pal.secundario),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.sugerir(texto) }),
                 decorationBox = { campo ->

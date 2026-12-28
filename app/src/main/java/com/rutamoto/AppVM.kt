@@ -52,6 +52,8 @@ data class Ui(
     val alertaDist: Int = 0,
     val musicaApp: String = "",
     val miniMusica: Boolean = true,
+    /** El reproductor está minimizado: solo queda el botón de la nota. */
+    val musicaChica: Boolean = false,
     val tramos: List<List<LatLon>> = emptyList(),
     val tramoModo: Boolean = false,
     val tramoA: LatLon? = null,
@@ -673,13 +675,19 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         prefs.miniMusica = true
         MediaBridge.preferida = pkg
         MediaBridge.iniciar(app)
-        _ui.update { it.copy(musicaApp = pkg, miniMusica = true, panel = Panel.Ninguno) }
+        _ui.update { it.copy(musicaApp = pkg, miniMusica = true, musicaChica = false, panel = Panel.Ninguno) }
     }
 
     fun setMiniMusica(v: Boolean) {
         prefs.miniMusica = v
-        _ui.update { it.copy(miniMusica = v) }
+        _ui.update { it.copy(miniMusica = v, musicaChica = false) }
     }
+
+    fun setMusicaChica(v: Boolean) {
+        _ui.update { it.copy(musicaChica = v) }
+    }
+
+    fun mostrarMusica() = setMiniMusica(true)
 
     fun toggleCategorias() {
         _ui.update { it.copy(verCategorias = !it.verCategorias) }

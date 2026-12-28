@@ -20,9 +20,9 @@ data class Pal(
     val vidrio: Color,
     val panel: Color,
     val chip: Color,
-    /** Color de los botones principales. */
+    /** Lima: solo para lo principal (Seguir, IR, Play y la ruta). */
     val primario: Color,
-    /** Color de los toques: íconos, títulos y barras. */
+    /** Neutro claro para íconos y títulos. */
     val acento: Color,
     /** Texto e íconos encima del color principal. */
     val sobre: Color,
@@ -30,12 +30,16 @@ data class Pal(
     val ruta: Color,
     val ruta2: Color,
     val oscuro: Boolean,
-    /** Contorno sólido tipo calcomanía. */
-    val linea: Color = Color(0xFF2E2E36),
-    /** Morado eléctrico para estados y destacados. */
-    val secundario: Color = Color(0xFF8A1FFF),
     val luz: Color = Color(0xFF60A5FA),
-    val tenue: Color = Color(0xFF9AA8BE)
+    val tenue: Color = Color(0xFF9AA8BE),
+    /** Borde sutil para separar del mapa. */
+    val linea: Color,
+    /** Azul eléctrico, solo en detalles: GPS activo, filtros, progreso y enfoque. */
+    val secundario: Color,
+    /** Texto secundario e íconos inactivos. */
+    val tenue: Color,
+    /** Ámbar para peligros y avisos. */
+    val alerta: Color
 )
 
 val Letra = FontFamily(
@@ -48,41 +52,48 @@ val Letra = FontFamily(
 /** Para números y títulos grandes: condensada y muy pesada. */
 val Display = FontFamily(Font(R.font.anton, FontWeight.Normal))
 
-/** Modo oscuro (el principal): negro puro, carbón y lima ácida. */
+/** Modo oscuro (el principal): azul noche, mate y sin degradados. */
 val PalOscura = Pal(
-    bg = Color(0xFF000000),
-    vidrio = Color(0xFF111114),
-    panel = Color(0xFF111114),
-    chip = Color(0xFF16161B),
-    primario = Color(0xFFB5FF00),
-    acento = Color(0xFFB5FF00),
-    sobre = Color(0xFF000000),
-    texto = Color(0xFFFFFFFF),
-    ruta = Color(0xFFB5FF00),
-    ruta2 = Color(0xFF6A6A75),
-    oscuro = true
+    bg = Color(0xFF0B0F17),
+    vidrio = Color(0xFF131A26),
+    panel = Color(0xFF131A26),
+    chip = Color(0xFF1A2333),
+    primario = Color(0xFFB4F000),
+    acento = Color(0xFFE2E8F0),
+    sobre = Color(0xFF0B0F17),
+    texto = Color(0xFFF8FAFC),
+    ruta = Color(0xFFB4F000),
+    ruta2 = Color(0xFF475569),
+    oscuro = true,
+    linea = Color(0x12FFFFFF),
+    secundario = Color(0xFF00A3FF),
+    tenue = Color(0xFF94A3B8),
+    alerta = Color(0xFFFFB020)
 )
 
-/** Modo claro: blanco, contornos negros, lima en botones y morado en letras. */
+/** Modo claro: blanco y pizarra, con la misma jerarquía. */
 val PalClara = Pal(
-    bg = Color(0xFFFFFFFF),
+    bg = Color(0xFFF1F5F9),
     vidrio = Color(0xFFFFFFFF),
     panel = Color(0xFFFFFFFF),
-    chip = Color(0xFFF0F0F4),
-    primario = Color(0xFFB5FF00),
-    acento = Color(0xFF7313DB),
-    sobre = Color(0xFF000000),
-    texto = Color(0xFF000000),
-    ruta = Color(0xFFB5FF00),
-    ruta2 = Color(0xFF8E8E98),
+    chip = Color(0xFFE2E8F0),
+    primario = Color(0xFFB4F000),
+    acento = Color(0xFF1E293B),
+    sobre = Color(0xFF0B0F17),
+    texto = Color(0xFF0B0F17),
+    ruta = Color(0xFFB4F000),
+    ruta2 = Color(0xFF94A3B8),
     oscuro = false,
-    linea = Color(0xFF111114)
+    linea = Color(0x1A0B0F17),
+    secundario = Color(0xFF0077C2),
+    tenue = Color(0xFF475569),
+    alerta = Color(0xFFB86E00)
 )
 
-/** Relleno de los botones principales: color sólido, sin degradados. */
+/** Relleno de los botones principales. */
 fun Pal.degradado(): Brush = SolidColor(primario)
 
-/** Contorno sólido de tarjetas y botones. */
+/** Borde de tarjetas y botones. */
 fun Pal.brillo(): Brush = SolidColor(linea)
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
@@ -100,8 +111,8 @@ fun paleta(tema: String, hora: Int): Pal = when (tema) {
 fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
     val esquema = if (pal.oscuro) {
         darkColorScheme(
-            primary = pal.primario,
-            onPrimary = pal.sobre,
+            primary = pal.secundario,
+            onPrimary = Color.White,
             secondary = pal.acento,
             onSecondary = pal.bg,
             background = pal.bg,
@@ -114,8 +125,8 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
         )
     } else {
         lightColorScheme(
-            primary = pal.primario,
-            onPrimary = pal.sobre,
+            primary = pal.secundario,
+            onPrimary = Color.White,
             secondary = pal.acento,
             onSecondary = pal.bg,
             background = pal.bg,

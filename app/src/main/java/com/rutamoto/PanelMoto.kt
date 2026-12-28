@@ -24,13 +24,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.TwoWheeler
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TwoWheeler
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,18 +64,18 @@ fun PanelMoto(vm: AppVM, ui: Ui) {
             Medidor(ui)
 
             if (ui.rendimiento > 0f) {
-                Bloque("Cargar gasolina", Icons.Rounded.LocalGasStation) {
+                Bloque("Cargar gasolina", Icons.Outlined.LocalGasStation) {
                     Campo("Litros que cargaste", "") { vm.cargarGasolina(it, false) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Mosaico("Lleno", Icons.Rounded.LocalGasStation, true, Modifier.weight(1f)) { vm.cargarGasolina(0f, true) }
-                        Mosaico("Medio", Icons.Rounded.Speed, false, Modifier.weight(1f)) { vm.setNivel(0.5f) }
-                        Mosaico("Reserva", Icons.Rounded.Warning, false, Modifier.weight(1f)) { vm.setNivel(0.15f) }
+                        Mosaico("Lleno", Icons.Outlined.LocalGasStation, true, Modifier.weight(1f)) { vm.cargarGasolina(0f, true) }
+                        Mosaico("Medio", Icons.Outlined.Speed, false, Modifier.weight(1f)) { vm.setNivel(0.5f) }
+                        Mosaico("Reserva", Icons.Outlined.Warning, false, Modifier.weight(1f)) { vm.setNivel(0.15f) }
                     }
                     Campo("Km que anduviste sin la app", "") { vm.sumarKm(it) }
                 }
             }
 
-            Bloque("Calcular rendimiento", Icons.Rounded.Speed) {
+            Bloque("Calcular rendimiento", Icons.Outlined.Speed) {
                 if (ui.pruebaLitros <= 0f) {
                     T("Echa gasolina, escribe cuántos litros fueron y rueda. No los anotes también en \"Cargar gasolina\".", 14, false, pal.texto.copy(alpha = 0.75f), maxLines = 4)
                     Campo("Litros que acabas de echar", "") { vm.iniciarPrueba(it) }
@@ -92,28 +92,28 @@ fun PanelMoto(vm: AppVM, ui: Ui) {
                 }
             }
 
-            Bloque("Datos de tu moto", Icons.Rounded.TwoWheeler) {
+            Bloque("Datos de tu moto", Icons.Outlined.TwoWheeler) {
                 Campo("Rendimiento (km por litro)", if (ui.rendimiento > 0f) n1(ui.rendimiento) else "") { vm.setRendimiento(it) }
                 Campo("Capacidad del tanque (litros)", n1(ui.tanque)) { vm.setTanque(it) }
                 T("Si no sabes el rendimiento, pon uno aproximado. Con dos llenados completos la app lo mide.", 13, false, pal.texto.copy(alpha = 0.7f))
             }
 
-            Bloque("Rodada", Icons.Rounded.Groups) {
+            Bloque("Rodada", Icons.Outlined.Groups) {
                 T(if (ui.grupo.isBlank()) "No estás en una rodada." else "Grupo ${ui.grupo}: ${ui.miembros.size + 1} en línea.", 17, true)
                 Chip(if (ui.grupo.isBlank()) "Crear o unirme" else "Abrir mi rodada", true) { vm.panel(Panel.Grupo) }
             }
 
-            Bloque("Seguridad", Icons.Rounded.Shield) {
+            Bloque("Seguridad", Icons.Outlined.Shield) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Mosaico("Choque", Icons.Rounded.Shield, ui.choqueOn, Modifier.weight(1f)) { vm.panel(Panel.Seguridad) }
-                    Mosaico("Peligro", Icons.Rounded.Warning, false, Modifier.weight(1f)) { vm.panel(Panel.Peligros) }
-                    Mosaico("Marcador", Icons.Rounded.TwoWheeler, false, Modifier.weight(1f)) { vm.panel(Panel.Icono) }
+                    Mosaico("Choque", Icons.Outlined.Shield, ui.choqueOn, Modifier.weight(1f)) { vm.panel(Panel.Seguridad) }
+                    Mosaico("Peligro", Icons.Outlined.Warning, false, Modifier.weight(1f)) { vm.panel(Panel.Peligros) }
+                    Mosaico("Marcador", Icons.Outlined.TwoWheeler, false, Modifier.weight(1f)) { vm.panel(Panel.Icono) }
                 }
                 T("Aviso de velocidad (km/h)", 15, true, pal.acento)
                 Selector(listOf("No" to 0, "60" to 60, "80" to 80, "100" to 100, "120" to 120), ui.limiteVel) { vm.setLimiteVel(it) }
             }
 
-            Bloque("Manejo", Icons.Rounded.Warning) {
+            Bloque("Manejo", Icons.Outlined.Warning) {
                 FilaSwitch("Modo guantes", "Botones y letras más grandes", ui.guantes) { vm.setGuantes(it) }
                 FilaSwitch("Noche automática", "Baja el brillo y sube el contraste", ui.brilloNoche) { vm.setBrilloNoche(it) }
                 FilaSwitch("Evitar autopistas", "", ui.sinAutopistas) { vm.setSinAutopistas(it) }
@@ -132,7 +132,7 @@ private fun Medidor(ui: Ui) {
     val nivel = if (listo && ui.tanque > 0f) (ui.litros / ui.tanque).coerceIn(0f, 1f) else 0f
     val animado by animateFloatAsState(nivel, tween(900), label = "nivel")
     val poca = listo && esPoca(ui.litros, ui.tanque, ui.rendimiento)
-    val color = if (poca) Color(0xFFFF5252) else pal.acento
+    val color = if (poca) pal.alerta else pal.acento
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(220.dp)) {
@@ -143,7 +143,7 @@ private fun Medidor(ui: Ui) {
                 if (animado > 0f) drawArc(color, 135f, 270f * animado, false, esquina, tam, style = Stroke(grosor, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = color)
+                Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = color)
                 val alcance by animateFloatAsState(if (listo) ui.litros * ui.rendimiento else 0f, tween(900), label = "alcance")
                 T(if (listo) "${alcance.toInt()} km" else "—", 40, true)
                 T(if (listo) "${n1(ui.litros)} de ${n1(ui.tanque)} L" else "Falta el rendimiento", 15, false, pal.texto.copy(alpha = 0.75f))
@@ -160,7 +160,7 @@ private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable Co
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Column(
-        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.chip.copy(alpha = 0.8f)).luces(true).border(1.5.dp, pal.linea, forma).padding(14.dp),
+        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.bg).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -185,12 +185,12 @@ private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, o
                 onValueChange = { texto = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-                cursorBrush = SolidColor(pal.acento),
+                cursorBrush = SolidColor(pal.secundario),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),
                 decorationBox = { campo ->
                     Box(
-                        Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(pal.bg.copy(alpha = 0.6f)).padding(horizontal = 14.dp),
+                        Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(pal.chip).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (texto.isEmpty()) T("0", 22, false, pal.texto.copy(alpha = 0.35f))
@@ -198,7 +198,7 @@ private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, o
                     }
                 }
             )
-            Boton(Icons.Rounded.Check, "Guardar", {
+            Boton(Icons.Outlined.Check, "Guardar", {
                 if (valor != null && valor >= 0f) {
                     onGuardar(valor)
                     if (inicial.isEmpty()) texto = ""

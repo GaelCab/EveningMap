@@ -6,7 +6,7 @@
     <!-- Gato nocturno de Evening Map, con contorno de calcomanía. -->
     <path android:fillColor="#000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineJoin="round"
         android:pathData="M27,30 L43,40 Q54,36 65,40 L81,30 L80,54 Q84,62 80,70 Q72,82 54,82 Q36,82 28,70 Q24,62 28,54 Z" />
-    <path android:fillColor="#B5FF00" android:pathData="M36,58 a8,9 0 1,0 16,0 a8,9 0 1,0 -16,0 Z M56,58 a8,9 0 1,0 16,0 a8,9 0 1,0 -16,0 Z" />
+    <path android:fillColor="#B4F000" android:pathData="M36,58 a8,9 0 1,0 16,0 a8,9 0 1,0 -16,0 Z M56,58 a8,9 0 1,0 16,0 a8,9 0 1,0 -16,0 Z" />
     <path android:fillColor="#000000" android:pathData="M43,52 Q47,58 43,65 Q40,58 43,52 Z M63,52 Q67,58 63,65 Q60,58 63,52 Z" />
-    <path android:fillColor="#FF4FD8" android:pathData="M51,70 L57,70 L54,73 Z" />
+    <path android:fillColor="#00A3FF" android:pathData="M51,70 L57,70 L54,73 Z" />
 </vector>

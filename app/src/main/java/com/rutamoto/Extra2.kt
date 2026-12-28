@@ -1,7 +1,7 @@
 package com.rutamoto
 
 import androidx.compose.ui.draw.shadow
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -24,10 +24,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,18 +43,18 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     ui.aviso?.let { texto ->
         // Píldora compacta para dejar ver el mapa.
         Row(
-            Modifier.clip(CircleShape).background(pal.panel).border(1.5.dp, pal.acento, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.clip(CircleShape).background(pal.panel).border(1.dp, pal.linea, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Rounded.Info, contentDescription = null, tint = pal.acento, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = pal.acento, modifier = Modifier.size(20.dp))
             T(texto, 14, true, maxLines = 2)
         }
     }
     ui.versionNueva?.let { url ->
-        Tarjeta(borde = pal.secundario) {
+        Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(52.dp).clip(CircleShape).background(pal.secundario))
+                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(52.dp).clip(CircleShape).background(pal.chip))
                 T("Hay una versión nueva de Evening Map", 16, true, modifier = Modifier.weight(1f), maxLines = 2)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,18 +76,17 @@ fun Mensajes(vm: AppVM, ui: Ui) {
         }
     }
     ui.resumen?.let { r ->
-        // Tarjeta de rodada completada: bloque lima, lista para captura.
-        val negro = Color.Black
-        Tarjeta(borde = negro, fondo = pal.primario) {
+        // Tarjeta de rodada completada, lista para captura.
+        Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                D("Rodada completa", 24, negro, Modifier.weight(1f), maxLines = 2)
-                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(64.dp).clip(CircleShape).background(pal.secundario))
+                D("Rodada completa", 24, pal.texto, Modifier.weight(1f), maxLines = 2)
+                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(64.dp).clip(CircleShape).background(pal.chip))
             }
-            D(fmtKm(r.km), 44, negro)
-            T(fmtMin(r.segTotal.toDouble()) + " en total", 18, true, negro)
-            T("Media ${r.velMedia.toInt()} km/h · Máxima ${r.velMax.toInt()} km/h", 15, false, negro)
+            D(fmtKm(r.km), 44)
+            T(fmtMin(r.segTotal.toDouble()) + " en total", 18, true)
+            T("Media ${r.velMedia.toInt()} km/h · Máxima ${r.velMax.toInt()} km/h", 15, false, pal.tenue)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (android.os.Build.VERSION.SDK_INT >= 29) Chip("Guardar GPX", true, morado = true) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) Chip("Guardar GPX", true) {
                     vm.aviso(if (guardarGpx(ctx, r)) "Guardado en Descargas." else "No pude guardar el archivo.")
                     vm.cerrarResumen()
                 }
@@ -97,27 +96,28 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     }
 }
 
-/** Barra de inicio: rodada, peligro y el resto del menú. */
+/** Barra de inicio: rodada, peligro y el resto del menú, en una sola fila pareja. */
 @Composable
 fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Grande(if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", Icons.Rounded.Groups, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
-        Grande("Peligro", Icons.Rounded.Warning, Modifier.weight(1f)) { vm.panel(Panel.Peligros) }
-        Boton(if (menu) Icons.Rounded.Close else Icons.Rounded.Menu, "Menú", onMenu, tam = 68.dp, activo = menu)
+    val pal = LocalPal.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Grande(if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", Icons.Outlined.Groups, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
+        Grande("Peligro", Icons.Outlined.Warning, Modifier.weight(1f), tinte = pal.alerta) { vm.panel(Panel.Peligros) }
+        Boton(if (menu) Icons.Outlined.Close else Icons.Outlined.Menu, "Menú", onMenu, tam = 64.dp, activo = menu, forma = RoundedCornerShape(18.dp))
     }
 }
 
 /** Botón ancho con ícono y nombre, fácil de tocar con guantes. */
 @Composable
-fun Grande(texto: String, icono: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+fun Grande(texto: String, icono: ImageVector, modifier: Modifier, tinte: Color? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(20.dp)
+    val forma = RoundedCornerShape(18.dp)
     Row(
-        modifier.height(68.dp).shadow(12.dp, forma, spotColor = pal.secundario).clip(forma).background(pal.panel).luces(true).border(2.dp, pal.linea, forma).pulsable(onClick),
+        modifier.height(64.dp).clip(forma).background(pal.panel).border(1.dp, pal.linea, forma).pulsable(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icono, contentDescription = null, tint = pal.acento)
-        T("  $texto", 18, true, maxLines = 1)
+        Icon(icono, contentDescription = null, tint = tinte ?: pal.acento)
+        T("  $texto", 17, true, maxLines = 1)
     }
 }
