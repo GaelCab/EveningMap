@@ -62,7 +62,7 @@ val TIPOS_PELIGRO = listOf(
 val FORMAS = listOf("flecha", "moto", "punto", "cohete", "rombo", "estrella")
 
 val COLORES = listOf(
-    0xFF0057D9.toInt(), 0xFFFF7A00.toInt(), 0xFFB6FF2E.toInt(),
+    0xFF8FB300.toInt(), 0xFFFF7A00.toInt(), 0xFFB6FF2E.toInt(),
     0xFF00BCD4.toInt(), 0xFFE040FB.toInt(), 0xFFFFFFFF.toInt()
 )
 

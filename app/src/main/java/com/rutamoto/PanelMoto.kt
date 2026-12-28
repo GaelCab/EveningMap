@@ -184,7 +184,7 @@ private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, o
                 value = texto,
                 onValueChange = { texto = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
                 singleLine = true,
-                textStyle = TextStyle(color = pal.texto, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 22.sp, fontWeight = FontWeight.Bold),
                 cursorBrush = SolidColor(pal.acento),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),

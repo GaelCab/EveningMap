@@ -52,7 +52,7 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val borde = if (activo) pal.brillo() else Brush.verticalGradient(listOf(pal.texto.copy(alpha = 0.22f), pal.texto.copy(alpha = 0.04f)))
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
-        .shadow(elevacion, forma, ambientColor = pal.primario, spotColor = if (activo) pal.acento else Color.Black)
+        .shadow(elevacion, forma, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(forma)
         .background(cara)
         .background(brillo)
@@ -68,7 +68,7 @@ fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: ()
         Modifier
             .padding(vertical = 3.dp)
             .height(46.dp)
-            .cristal(activo, 23, toque)
+            .cristal(activo, 12, toque)
             .clickable(interactionSource = toque, indication = null) {
                 vibra.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()

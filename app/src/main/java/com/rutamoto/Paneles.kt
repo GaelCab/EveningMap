@@ -91,22 +91,15 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, contenido: @Composable () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(30.dp)
+    val forma = RoundedCornerShape(22.dp)
     Column(
         Modifier
             .entrada(70f)
             .fillMaxSize()
             .clip(forma)
-            // Translúcido para que se note el mapa desenfocado detrás, con dos luces difusas.
-            .background(pal.panel.copy(alpha = if (pal.oscuro) 0.68f else 0.76f))
-            .drawBehind {
-                listOf(
-                    Triple(pal.primario.copy(alpha = 0.38f), Offset(size.width * 0.1f, 0f), size.maxDimension * 0.55f),
-                    Triple(pal.acento.copy(alpha = 0.16f), Offset(size.width, size.height * 0.85f), size.maxDimension * 0.45f)
-                ).forEach { (color, centro, radio) ->
-                    drawRect(Brush.radialGradient(listOf(color, Color.Transparent), center = centro, radius = radio))
-                }
-            }
+            // Translúcido para que se note el mapa desenfocado, con un resplandor lima desde abajo.
+            .background(pal.panel.copy(alpha = if (pal.oscuro) 0.86f else 0.90f))
+            .background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to pal.primario.copy(alpha = 0.16f)))
             .border(1.dp, pal.brillo(), forma)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -401,7 +394,7 @@ fun Campo(valor: String, etiqueta: String, onCambio: (String) -> Unit, modifier:
             value = valor,
             onValueChange = onCambio,
             singleLine = true,
-            textStyle = TextStyle(color = pal.texto, fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(pal.acento),
             keyboardOptions = KeyboardOptions(keyboardType = teclado),
             modifier = Modifier.fillMaxWidth(),

@@ -147,7 +147,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF10214D.toInt() else 0xFFE3EEF0.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF232322.toInt() else 0xFFE4E5DF.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
@@ -167,8 +167,8 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFFFFFFFF.toInt() else pal.acento.toArgb(), 16f).withFilter(principal))
-        s.addLayer(linea("em-principal", "em-rutas", if (pal.oscuro) 0xFFB6FF2E.toInt() else pal.ruta.toArgb(), 11f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", 0xFF10120A.toInt(), 16f).withFilter(principal))
+        s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
         fun simbolos(id: String, fuente: String, imagen: Expression, ancla: String) =
@@ -275,7 +275,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val sel = i == ui.elegido
             val nombre = "c" + i + (if (sel) "s" else "")
             if (s.getImage(nombre) == null) {
-                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFFFF7A00.toInt() else 0xFF0047AB.toInt(), sel))
+                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF6E8A00.toInt() else 0xFF1C1C1C.toInt(), sel))
             }
             punto(l.lat, l.lon, img(nombre).put("i", i))
         })

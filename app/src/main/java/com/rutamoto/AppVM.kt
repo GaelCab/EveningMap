@@ -102,6 +102,11 @@ data class Ui(
     /** Lo que falta por recorrer de [restoDe], para no dibujar lo ya andado. */
     val resto: List<LatLon> = emptyList(),
     val restoDe: Ruta? = null,
+    /** Kilómetros totales y hora de salida del viaje, para la barra de avance. */
+    val kmViaje: Double = 0.0,
+    val salida: Long = 0L,
+    val viajeA: Lugar? = null,
+    val distParada: Double = 0.0,
     val litros: Float = 12f,
     val gasolinaCorta: String? = null,
     val resumen: Resumen? = null,
@@ -913,7 +918,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun detener() {
         habla.callar()
-        _ui.update { it.copy(navegando = false) }
+        _ui.update { it.copy(navegando = false, kmViaje = 0.0, salida = 0L, viajeA = null) }
         if (grababa) terminarRecorrido()
     }
 
@@ -978,7 +983,19 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val previo = marca(sig) - marca((sig - 1).coerceAtLeast(0))
         if (sig > 0 && previo > 0) seg += m[sig - 1].seg * (d / previo).coerceIn(0.0, 1.0)
         seg = min(seg, r.seg)
-        _ui.update { it.copy(sig = sig, distSig = d, restKm = km, restSeg = seg) }
+        val distParada = s.paradas.takeIf { it.size > 1 }?.first()?.let {
+            max(0.0, proyectarEnRuta(LatLon(it.lat, it.lon), r.pts, metros, segActual).recorrido - p.recorrido)
+        } ?: 0.0
+        _ui.update {
+            // Si cambias de destino empieza un viaje nuevo; añadir paradas solo alarga el mismo.
+            val nuevo = it.viajeA != it.destino || it.salida == 0L
+            it.copy(
+                sig = sig, distSig = d, restKm = km, restSeg = seg, distParada = distParada,
+                kmViaje = if (nuevo) km else max(it.kmViaje, km),
+                salida = if (nuevo) System.currentTimeMillis() else it.salida,
+                viajeA = it.destino
+            )
+        }
         revisarGasolina(km)
         if (p.fuera > 120) {
             // Parado o casi parado, el GPS se mueve solo: no cuenta.

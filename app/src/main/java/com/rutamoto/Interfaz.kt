@@ -149,8 +149,10 @@ fun T(
         text = texto,
         modifier = modifier,
         color = color,
-        fontSize = tam.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        // Poppins es más ancha que la letra del sistema: se achica un poco.
+        fontSize = (tam * 0.92f).sp,
+        fontFamily = Poppins,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         // Los títulos grandes van un poco más juntos; las etiquetas chicas, más abiertas.
         letterSpacing = if (tam >= 24) (-0.5).sp else if (tam <= 13) 0.3.sp else 0.sp,
         maxLines = maxLines,
@@ -180,11 +182,11 @@ fun Boton(
         modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .clip(CircleShape)
-            .shadow(if (activo) 12.dp else 4.dp, CircleShape, spotColor = pal.primario)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(16.dp))
+            .shadow(if (activo) 12.dp else 4.dp, RoundedCornerShape(16.dp), spotColor = Color.Black)
+            .clip(RoundedCornerShape(16.dp))
             .background(if (activo && fondo == null) pal.degradado() else Brush.verticalGradient(listOf(bgAnim, bgAnim.copy(alpha = bgAnim.alpha * 0.82f))))
-            .border(1.dp, pal.brillo(), CircleShape)
+            .border(1.dp, pal.brillo(), RoundedCornerShape(16.dp))
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -195,15 +197,15 @@ fun Boton(
 @Composable
 fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(28.dp)
+    val forma = RoundedCornerShape(20.dp)
     Column(
         modifier
             .entrada()
             .fillMaxWidth()
-            .shadow(10.dp, forma)
+            .shadow(22.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(forma)
-            .background(Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.88f), pal.vidrio)))
-            .background(Brush.linearGradient(listOf(pal.primario.copy(alpha = 0.16f), Color.Transparent, pal.acento.copy(alpha = 0.07f))))
+            .background(Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.95f), pal.vidrio)))
+            .background(Brush.linearGradient(listOf(Color.Transparent, Color.Transparent, pal.primario.copy(alpha = 0.10f))))
             .border(1.dp, pal.brillo(), forma)
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
             .padding(12.dp),
@@ -307,7 +309,7 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
     val base = paleta(ui.tema, hora)
     // De noche: fondos casi sólidos y texto blanco.
     val noche = ui.brilloNoche && base.oscuro
-    val pal = if (noche) base.copy(vidrio = base.vidrio.copy(alpha = 0.97f), panel = base.panel.copy(alpha = 1f), texto = Color.White) else base
+    val pal = if (noche) base.copy(vidrio = base.vidrio.copy(alpha = 0.98f), texto = Color.White) else base
     val actividad = ctx as? android.app.Activity
     LaunchedEffect(noche) {
         actividad?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = if (noche) 0.4f else -1f } }
@@ -509,7 +511,7 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
                         }
                     },
                     singleLine = true,
-                    textStyle = TextStyle(color = pal.texto, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                    textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     cursorBrush = SolidColor(pal.acento),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.buscar(texto) }),
@@ -740,12 +742,8 @@ fun TarjetaGiro(ui: Ui) {
 @Composable
 fun BarraNav(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
-    val total = ui.rutas.getOrNull(ui.actual)?.km ?: 0.0
-    val avance by animateFloatAsState(if (total > 0) (1.0 - ui.restKm / total).toFloat().coerceIn(0f, 1f) else 0f, tween(900), label = "avance")
     Tarjeta {
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(pal.chip)) {
-            Box(Modifier.fillMaxWidth(avance).height(8.dp).background(Brush.horizontalGradient(listOf(pal.primario, pal.acento))))
-        }
+        BarraViaje(ui)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val vel by animateIntAsState(ui.velKmh.roundToInt(), tween(600), label = "vel")
@@ -890,5 +888,33 @@ fun BotonSeguir(vm: AppVM, ui: Ui, modifier: Modifier) {
                 T("Seguir", 19, true, pal.sobre, maxLines = 1)
             }
         }
+    }
+}
+
+/** Avance del viaje: siguiente parada o destino, cuánto falta y la barra de punta a punta. */
+@Composable
+fun BarraViaje(ui: Ui) {
+    val pal = LocalPal.current
+    val total = maxOf(ui.kmViaje, ui.restKm)
+    val avance by animateFloatAsState(if (total > 0) (1.0 - ui.restKm / total).toFloat().coerceIn(0f, 1f) else 0f, tween(900), label = "avance")
+    val hayParada = ui.paradas.size > 1
+    val nombre = (if (hayParada) ui.paradas.first().nombre else ui.destino?.nombre) ?: "Destino"
+    val llegada = System.currentTimeMillis() + (ui.restSeg * 1000).toLong()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            T(if (hayParada) "Siguiente parada" else "Destino", 12, false, pal.acento)
+            T(nombre, 18, true, maxLines = 1)
+        }
+        T(fmtD(if (hayParada) ui.distParada else ui.restKm * 1000), 18, true, pal.acento, maxLines = 1)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(pal.chip))
+        Box(Modifier.fillMaxWidth(avance).height(6.dp).clip(CircleShape).background(pal.primario))
+        Box(Modifier.offset(x = (maxWidth - 18.dp) * avance).size(18.dp).clip(CircleShape).background(pal.primario).border(4.dp, pal.panel, CircleShape))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        T(if (ui.salida > 0) "Salida " + hora(ui.salida) else "Salida", 12, false, pal.texto.copy(alpha = 0.6f))
+        T("${(avance * 100).roundToInt()} %", 12, true, pal.acento)
+        T("Llegada " + hora(llegada), 12, false, pal.texto.copy(alpha = 0.6f))
     }
 }

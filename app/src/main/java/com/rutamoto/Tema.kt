@@ -1,5 +1,8 @@
 package com.rutamoto
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.MaterialTheme
@@ -30,44 +33,49 @@ data class Pal(
     val tenue: Color = Color(0xFF9AA8BE)
 )
 
-/** Modo oscuro: negro y azul cobalto con toques verde lima. */
+val Poppins = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_medium, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold)
+)
+
+/** Modo oscuro: casi negro, grises y lima. */
 val PalOscura = Pal(
-    bg = Color(0xFF000000),
-    vidrio = Color(0xEE050507),
-    panel = Color(0xFF0A0F1F),
-    chip = Color(0xFF10214D),
-    primario = Color(0xFF0047AB),
-    acento = Color(0xFFB6FF2E),
-    sobre = Color(0xFFFFFFFF),
-    texto = Color(0xFFF2F5FF),
-    ruta = Color(0xFF1F62E0),
-    ruta2 = Color(0xFF5A6480),
+    bg = Color(0xFF0D0D0D),
+    vidrio = Color(0xF0141414),
+    panel = Color(0xFF1A1A19),
+    chip = Color(0xFF2A2A28),
+    primario = Color(0xFFD5FF40),
+    acento = Color(0xFFD5FF40),
+    sobre = Color(0xFF10120A),
+    texto = Color(0xFFFFFFFF),
+    ruta = Color(0xFFD5FF40),
+    ruta2 = Color(0xFF8A8C84),
     oscuro = true
 )
 
-/** Modo claro: blanco y cian con toques naranja. */
+/** Modo claro: blanco y gris piedra, con lima en los botones. */
 val PalClara = Pal(
-    bg = Color(0xFFFFFFFF),
+    bg = Color(0xFFF4F5F0),
     vidrio = Color(0xF5FFFFFF),
     panel = Color(0xFFFFFFFF),
-    chip = Color(0xFFE0F7FA),
-    primario = Color(0xFF00BCD4),
-    acento = Color(0xFFF26A00),
-    sobre = Color(0xFF00252B),
-    texto = Color(0xFF102027),
-    ruta = Color(0xFF00ACC1),
-    ruta2 = Color(0xFF90A4AE),
+    chip = Color(0xFFE4E5DF),
+    primario = Color(0xFFD5FF40),
+    // La lima no se lee como texto sobre blanco: en claro el acento es oliva.
+    acento = Color(0xFF566B00),
+    sobre = Color(0xFF10120A),
+    texto = Color(0xFF151514),
+    ruta = Color(0xFFD5FF40),
+    ruta2 = Color(0xFF9A9C94),
     oscuro = false
 )
 
-/** Desvanecido del color principal, para botones y detalles. */
-fun Pal.degradado(): Brush = Brush.linearGradient(
-    if (oscuro) listOf(Color(0xFF1F6BFF), primario, Color(0xFF00246B))
-    else listOf(Color(0xFF6FF3FF), primario, Color(0xFF0097B2))
-)
+/** Relleno de los botones principales: lima casi plana. */
+fun Pal.degradado(): Brush = Brush.verticalGradient(listOf(Color(0xFFDFFF66), Color(0xFFCBF52E)))
 
-/** Canto fino de cristal: luz arriba y un toque de color abajo. */
-fun Pal.brillo(): Brush = Brush.linearGradient(listOf(texto.copy(alpha = 0.28f), texto.copy(alpha = 0.06f), acento.copy(alpha = 0.35f)))
+/** Canto fino lima, como en las tarjetas de la referencia. */
+fun Pal.brillo(): Brush = Brush.verticalGradient(listOf(acento.copy(alpha = 0.42f), acento.copy(alpha = 0.10f)))
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
 
