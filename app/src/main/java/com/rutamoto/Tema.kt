@@ -33,7 +33,9 @@ data class Pal(
     /** Contorno sólido tipo calcomanía. */
     val linea: Color = Color(0xFF2E2E36),
     /** Morado eléctrico para estados y destacados. */
-    val secundario: Color = Color(0xFF8A1FFF)
+    val secundario: Color = Color(0xFF8A1FFF),
+    val luz: Color = Color(0xFF60A5FA),
+    val tenue: Color = Color(0xFF9AA8BE)
 )
 
 val Letra = FontFamily(
