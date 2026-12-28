@@ -1,5 +1,6 @@
 package com.rutamoto
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -112,7 +113,7 @@ fun Grande(texto: String, icono: ImageVector, modifier: Modifier, onClick: () ->
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Row(
-        modifier.height(68.dp).clip(forma).background(pal.panel).border(2.dp, pal.linea, forma).pulsable(onClick),
+        modifier.height(68.dp).shadow(12.dp, forma, spotColor = pal.secundario).clip(forma).background(pal.panel).luces(true).border(2.dp, pal.linea, forma).pulsable(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

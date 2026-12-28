@@ -62,7 +62,7 @@ fun PanelParada(vm: AppVM, ui: Ui) {
                 value = texto,
                 onValueChange = { if (it != texto) { texto = it; vm.sugerir(it) } },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 20.sp),
+                textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 20.sp),
                 cursorBrush = SolidColor(pal.acento),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.sugerir(texto) }),

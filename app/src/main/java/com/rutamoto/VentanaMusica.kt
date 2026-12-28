@@ -148,9 +148,8 @@ private fun Burbuja(onAbrir: () -> Unit) {
     Box(
         Modifier
             .size(60.dp)
-            .sombraViva(16.dp, CircleShape, pal.secundario)
             .clip(CircleShape)
-            .background(pal.fondoCristal())
+            .background(pal.panel)
             .border(3.dp, pal.brillo(), CircleShape)
             .clickable(onClickLabel = "Abrir música", onClick = onAbrir),
         contentAlignment = Alignment.Center
@@ -170,10 +169,9 @@ private fun Ventana(vm: AppVM, ui: Ui, onAcceso: () -> Unit, onReducir: () -> Un
     Box(
         Modifier
             .width(236.dp)
-            .sombraViva(22.dp, forma, if (pal.oscuro) pal.acento else Color.Black)
             .clip(forma)
-            .background(pal.fondoCristal())
-            .border(2.dp, pal.brillo(), forma)
+            .background(pal.panel)
+            .border(2.dp, pal.linea, forma)
     ) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,7 +209,6 @@ fun Redondo(icono: ImageVector, desc: String, tam: Dp, principal: Boolean, onCli
         Modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .sombraViva(if (principal) 14.dp else 4.dp, CircleShape, if (principal) pal.primario else Color.Black)
             .clip(CircleShape)
             .background(if (principal) pal.degradado() else SolidColor(pal.texto.copy(alpha = 0.09f)))
             .clickable(interactionSource = toque, indication = null, onClickLabel = desc, onClick = onClick),
@@ -226,7 +223,7 @@ fun Redondo(icono: ImageVector, desc: String, tam: Dp, principal: Boolean, onCli
 fun PortadaAnimada(portada: Bitmap?, tam: Dp) {
     val pal = LocalPal.current
     Crossfade(portada, animationSpec = tween(500), label = "portada") { p ->
-        Box(Modifier.size(tam).sombraViva(10.dp, RoundedCornerShape(16.dp), pal.secundario).clip(RoundedCornerShape(16.dp)).background(pal.chip), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(tam).clip(RoundedCornerShape(16.dp)).background(pal.chip), contentAlignment = Alignment.Center) {
             if (p != null) Image(p.asImageBitmap(), "Portada", Modifier.size(tam), contentScale = ContentScale.Crop)
             else Icon(Icons.Rounded.MusicNote, "Sin portada", tint = pal.acento, modifier = Modifier.size(tam / 2))
         }

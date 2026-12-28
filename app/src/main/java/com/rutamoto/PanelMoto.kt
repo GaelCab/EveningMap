@@ -160,7 +160,7 @@ private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable Co
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Column(
-        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.chip).border(1.5.dp, pal.linea, forma).padding(14.dp),
+        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.chip.copy(alpha = 0.8f)).luces(true).border(1.5.dp, pal.linea, forma).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +184,7 @@ private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, o
                 value = texto,
                 onValueChange = { texto = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 22.sp, fontWeight = FontWeight.Bold),
                 cursorBrush = SolidColor(pal.acento),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),

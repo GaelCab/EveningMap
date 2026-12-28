@@ -14,15 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import android.os.Build
 
 data class Pal(
     val bg: Color,
@@ -42,21 +33,18 @@ data class Pal(
     /** Contorno sólido tipo calcomanía. */
     val linea: Color = Color(0xFF2E2E36),
     /** Morado eléctrico para estados y destacados. */
-    val secundario: Color = Color(0xFF8A1FFF),
-    /** Azul luminoso de los reflejos (lo usa Cristal.kt, que sigue en el repo). */
-    val luz: Color = Color(0xFF60A5FA),
-    /** Gris azulado para texto secundario (lo usa Cristal.kt). */
-    val tenue: Color = Color(0xFF9AA8BE)
+    val secundario: Color = Color(0xFF8A1FFF)
 )
 
-val Poppins = FontFamily(
-    Font(R.font.poppins_regular, FontWeight.Normal),
-    Font(R.font.poppins_medium, FontWeight.Medium),
-    Font(R.font.poppins_medium, FontWeight.SemiBold),
-    Font(R.font.poppins_bold, FontWeight.Bold)
+val Letra = FontFamily(
+    Font(R.font.fira_regular, FontWeight.Normal),
+    Font(R.font.fira_medium, FontWeight.Medium),
+    Font(R.font.fira_semibold, FontWeight.SemiBold),
+    Font(R.font.fira_bold, FontWeight.Bold)
 )
 
-val Display = FontFamily(Font(R.font.poppins_bold, FontWeight.Bold, FontStyle.Italic))
+/** Para números y títulos grandes: condensada y muy pesada. */
+val Display = FontFamily(Font(R.font.anton, FontWeight.Normal))
 
 /** Modo oscuro (el principal): negro puro, carbón y lima ácida. */
 val PalOscura = Pal(
@@ -89,36 +77,11 @@ val PalClara = Pal(
     linea = Color(0xFF111114)
 )
 
-/** Relleno vivo de los botones principales: lima con luz arriba y sombra abajo. */
-fun Pal.degradado(): Brush = Brush.linearGradient(
-    listOf(Color(0xFFDCFF66), primario, Color(0xFF86D900))
-)
+/** Relleno de los botones principales: color sólido, sin degradados. */
+fun Pal.degradado(): Brush = SolidColor(primario)
 
-/** Contorno con brillo: la línea base se enciende con el acento en diagonal. */
-fun Pal.brillo(): Brush = Brush.linearGradient(
-    listOf(linea, acento.copy(alpha = 0.65f), secundario.copy(alpha = 0.45f), linea)
-)
-
-/** Fondo de panel con profundidad: más claro arriba, se hunde hacia abajo. */
-fun Pal.fondoPanel(): Brush = Brush.verticalGradient(
-    if (oscuro) listOf(Color(0xFF1B1B21), panel, Color(0xFF0A0A0D))
-    else listOf(Color(0xFFFFFFFF), panel, Color(0xFFEDEDF2))
-)
-
-/** Fondo de cristal para piezas flotantes sobre el mapa. */
-fun Pal.fondoCristal(): Brush = Brush.verticalGradient(
-    if (oscuro) listOf(Color(0xF222222A), Color(0xE6111114))
-    else listOf(Color(0xF8FFFFFF), Color(0xEDECECF1))
-)
-
-/** Sombra suave con color: la pieza flota y tiñe lo que tiene detrás. */
-fun Modifier.sombraViva(elevacion: Dp, forma: Shape, color: Color): Modifier =
-    this.shadow(elevacion, forma, clip = false, ambientColor = color.copy(alpha = 0.45f), spotColor = color.copy(alpha = 0.70f))
-
-/** Halo difuso (blur real en Android 12+; en versiones viejas queda el degradado suave). */
-@OptIn(ExperimentalComposeUiApi::class)
-fun Modifier.haloDifuso(radio: Dp = 18.dp): Modifier =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) this.blur(radio) else this
+/** Contorno sólido de tarjetas y botones. */
+fun Pal.brillo(): Brush = SolidColor(linea)
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
 
@@ -174,5 +137,3 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
 
 @Composable
 private fun fundido(color: Color): Color = animateColorAsState(color, tween(600), label = "tema").value
-
-// Interfaz viva v2

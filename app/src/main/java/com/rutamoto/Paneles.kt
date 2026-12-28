@@ -95,10 +95,11 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
         Modifier
             .entrada(70f)
             .fillMaxSize()
-            .sombraViva(24.dp, forma, if (pal.oscuro) pal.acento else Color.Black)
             .clip(forma)
-            .background(pal.fondoPanel())
-            .border(2.dp, pal.brillo(), forma)
+            // Deja ver un poco el mapa desenfocado.
+            .background(pal.panel.copy(alpha = 0.86f))
+            .luces(true)
+            .border(2.dp, pal.linea, forma)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -151,7 +152,7 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
         LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val forma = RoundedCornerShape(26.dp)
-            Box(Modifier.fillMaxWidth().sombraViva(16.dp, forma, pal.secundario).clip(forma).background(Brush.verticalGradient(listOf(pal.chip.copy(alpha = 0.55f), pal.chip.copy(alpha = 0.25f)))).border(1.dp, pal.brillo(), forma)) {
+            Box(Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.4f)).border(1.dp, pal.brillo(), forma)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PortadaAnimada(m.portada, 170.dp)
                     T(if (m.hay) m.titulo else "Nada sonando", 20, true, maxLines = 2)
@@ -391,7 +392,7 @@ fun Campo(valor: String, etiqueta: String, onCambio: (String) -> Unit, modifier:
             value = valor,
             onValueChange = onCambio,
             singleLine = true,
-            textStyle = TextStyle(fontFamily = Poppins, color = pal.texto, fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(fontFamily = Letra, color = pal.texto, fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(pal.acento),
             keyboardOptions = KeyboardOptions(keyboardType = teclado),
             modifier = Modifier.fillMaxWidth(),
