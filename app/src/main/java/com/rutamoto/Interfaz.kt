@@ -184,9 +184,10 @@ fun Boton(
         modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
+            .sombraViva(if (activo) 16.dp else 10.dp, CircleShape, if (activo) pal.primario else Color.Black)
             .clip(CircleShape)
-            .background(bgAnim)
-            .border(2.dp, borde ?: if (activo) Color.Black else pal.linea, CircleShape)
+            .background(if (activo && fondo == null) pal.degradado() else Brush.verticalGradient(listOf(bgAnim, bgAnim.copy(alpha = 0.80f))))
+            .border(2.dp, if (borde != null) Brush.linearGradient(listOf(borde, borde.copy(alpha = 0.4f))) else if (activo) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), Color.Black)) else pal.brillo(), CircleShape)
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -207,9 +208,10 @@ fun Tarjeta(
         modifier
             .entrada()
             .fillMaxWidth()
+            .sombraViva(20.dp, forma, if (pal.oscuro) pal.acento else Color.Black)
             .clip(forma)
-            .background(fondo ?: pal.panel)
-            .border(2.dp, borde ?: pal.linea, forma)
+            .background(if (fondo != null) Brush.verticalGradient(listOf(fondo, fondo.copy(alpha = 0.85f))) else pal.fondoPanel())
+            .border(2.dp, if (borde != null) Brush.linearGradient(listOf(borde, borde.copy(alpha = 0.35f))) else pal.brillo(), forma)
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -275,6 +277,8 @@ fun Bienvenida() {
     val ondas = rememberInfiniteTransition(label = "ondas")
     val onda by ondas.animateFloat(0f, 1f, infiniteRepeatable(tween(1100)), label = "onda")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = alfa.value }.background(pal.bg), contentAlignment = Alignment.Center) {
+        // Resplandor difuso detrás del logo (blur real en Android 12+).
+        Box(Modifier.size(280.dp).haloDifuso(40.dp).background(Brush.radialGradient(listOf(pal.secundario.copy(alpha = 0.55f), Color.Transparent)), CircleShape))
         listOf(0f, 0.33f, 0.66f).forEach { desfase ->
             val v = (onda + desfase) % 1f
             Box(
@@ -288,7 +292,7 @@ fun Bienvenida() {
             Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(painterResource(R.drawable.ic_gato), null, Modifier.size(180.dp).clip(CircleShape).background(pal.secundario))
+            Image(painterResource(R.drawable.ic_gato), null, Modifier.size(180.dp).sombraViva(30.dp, CircleShape, pal.secundario).clip(CircleShape).background(Brush.radialGradient(listOf(pal.secundario, Color(0xFF4A0E8F)))))
             D("Evening Map", 40, pal.acento)
         }
     }
@@ -786,7 +790,7 @@ fun Velocimetro(ui: Ui) {
     val borde by animateColorAsState(if (pasado) Color(0xFFFF5252) else pal.acento, tween(300), label = "velBorde")
     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
         Column(
-            Modifier.entrada().size(92.dp).clip(CircleShape).background(pal.vidrio).border(4.dp, borde, CircleShape),
+            Modifier.entrada().size(92.dp).sombraViva(18.dp, CircleShape, borde).clip(CircleShape).background(pal.fondoCristal()).border(4.dp, Brush.linearGradient(listOf(borde, borde.copy(alpha = 0.35f))), CircleShape),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -844,14 +848,15 @@ fun Tabs(vm: AppVM, ui: Ui) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
+            .sombraViva(22.dp, forma, if (pal.oscuro) pal.acento else Color.Black)
             .clip(forma)
-            .background(pal.bg)
-            .border(1.5.dp, pal.linea, forma)
+            .background(pal.fondoCristal())
+            .border(1.5.dp, pal.brillo(), forma)
             .padding(4.dp)
     ) {
         val ancho = maxWidth / 5
         val x by animateDpAsState(ancho * activa, spring(dampingRatio = 0.7f, stiffness = 320f), label = "indicador")
-        Box(Modifier.offset(x = x).width(ancho).height(76.dp).clip(RoundedCornerShape(18.dp)).background(pal.primario))
+        Box(Modifier.offset(x = x).width(ancho).height(76.dp).sombraViva(14.dp, RoundedCornerShape(18.dp), pal.primario).clip(RoundedCornerShape(18.dp)).background(pal.degradado()))
         Row(Modifier.fillMaxWidth()) {
             Pestana(Icons.Rounded.Map, "Mapa", activa == 0, Modifier.weight(1f)) { vm.panel(Panel.Ninguno) }
             Pestana(Icons.Rounded.MusicNote, "Música", activa == 1, Modifier.weight(1f)) { vm.panel(Panel.Musica) }
@@ -894,6 +899,7 @@ fun BotonSeguir(vm: AppVM, ui: Ui, modifier: Modifier) {
             Row(
                 Modifier
                     .height(64.dp)
+                    .sombraViva(18.dp, CircleShape, pal.primario)
                     .clip(CircleShape)
                     .background(pal.degradado())
                     .border(2.dp, Color.Black, CircleShape)
@@ -927,8 +933,8 @@ fun BarraViaje(ui: Ui) {
     }
     BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(pal.chip))
-        Box(Modifier.fillMaxWidth(avance).height(6.dp).clip(CircleShape).background(pal.primario))
-        Box(Modifier.offset(x = (maxWidth - 18.dp) * avance).size(18.dp).clip(CircleShape).background(pal.primario).border(4.dp, pal.panel, CircleShape))
+        Box(Modifier.fillMaxWidth(avance).height(6.dp).sombraViva(8.dp, CircleShape, pal.primario).clip(CircleShape).background(pal.degradado()))
+        Box(Modifier.offset(x = (maxWidth - 18.dp) * avance).size(18.dp).sombraViva(10.dp, CircleShape, pal.primario).clip(CircleShape).background(pal.degradado()).border(4.dp, pal.panel, CircleShape))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         T(if (ui.salida > 0) "Salida " + hora(ui.salida) else "Salida", 12, false, pal.texto.copy(alpha = 0.6f))

@@ -47,11 +47,13 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val escala by animateFloatAsState(if (presionado) 0.93f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "pulsado")
     val cara = if (!activo) pal.chip else if (morado) pal.secundario else pal.primario
     val forma = RoundedCornerShape(radio.dp)
+    val sombra = if (activo) cara else Color.Black
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
+        .sombraViva(if (activo) 14.dp else 8.dp, forma, sombra)
         .clip(forma)
-        .background(cara)
-        .border(1.5.dp, if (activo) Color.Black else pal.linea, forma)
+        .background(if (activo && !morado) pal.degradado() else Brush.verticalGradient(listOf(cara, cara.copy(alpha = 0.82f))))
+        .border(1.5.dp, if (activo) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), Color.Black)) else pal.brillo(), forma)
 }
 
 @Composable
@@ -111,7 +113,7 @@ fun <V> Selector(opciones: List<Pair<String, V>>, elegido: V, onElegir: (V) -> U
     BoxWithConstraints(Modifier.fillMaxWidth().clip(forma).background(pal.bg.copy(alpha = 0.65f)).padding(4.dp)) {
         val ancho = maxWidth / opciones.size
         val x by animateDpAsState(ancho * indice.coerceAtLeast(0), spring(dampingRatio = 0.75f, stiffness = 350f), label = "marca")
-        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).clip(RoundedCornerShape(14.dp)).background(pal.degradado()))
+        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).sombraViva(10.dp, RoundedCornerShape(14.dp), pal.primario).clip(RoundedCornerShape(14.dp)).background(pal.degradado()))
         Row(Modifier.fillMaxWidth()) {
             opciones.forEachIndexed { i, (nombre, valor) ->
                 val color by animateColorAsState(if (i == indice) pal.sobre else pal.texto.copy(alpha = 0.7f), label = "color")
