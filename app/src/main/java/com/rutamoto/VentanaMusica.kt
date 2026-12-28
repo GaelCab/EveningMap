@@ -148,7 +148,6 @@ private fun Burbuja(onAbrir: () -> Unit) {
     Box(
         Modifier
             .size(60.dp)
-            .shadow(12.dp, CircleShape)
             .clip(CircleShape)
             .background(pal.panel)
             .border(3.dp, pal.brillo(), CircleShape)
@@ -170,14 +169,10 @@ private fun Ventana(vm: AppVM, ui: Ui, onAcceso: () -> Unit, onReducir: () -> Un
     Box(
         Modifier
             .width(236.dp)
-            .shadow(14.dp, forma, spotColor = pal.acento)
             .clip(forma)
             .background(pal.panel)
-            .border(1.dp, pal.brillo(), forma)
+            .border(2.dp, pal.linea, forma)
     ) {
-        // La portada tiñe el fondo de la ventana.
-        m.portada?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize().blur(24.dp), contentScale = ContentScale.Crop, alpha = 0.45f) }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.55f), pal.panel.copy(alpha = 0.92f)))))
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PortadaAnimada(m.portada, 44.dp)
@@ -214,7 +209,6 @@ fun Redondo(icono: ImageVector, desc: String, tam: Dp, principal: Boolean, onCli
         Modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .shadow(if (principal) 14.dp else 0.dp, CircleShape, spotColor = pal.acento, ambientColor = pal.acento)
             .clip(CircleShape)
             .background(if (principal) pal.degradado() else SolidColor(pal.texto.copy(alpha = 0.09f)))
             .clickable(interactionSource = toque, indication = null, onClickLabel = desc, onClick = onClick),
@@ -252,5 +246,23 @@ fun BarraCancion(m: Musica) {
     val avance = ((m.posicion + extra).toFloat() / m.duracion).coerceIn(0f, 1f)
     Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(pal.chip)) {
         Box(Modifier.fillMaxWidth(avance).height(5.dp).background(pal.degradado()))
+    }
+}
+
+/** Música en una sola fila, para ir dentro del panel de ruta sin tapar los números. */
+@Composable
+fun TiraMusica() {
+    val pal = LocalPal.current
+    val m by MediaBridge.estado.collectAsState()
+    if (!m.hay) return
+    Row(
+        Modifier.fillMaxWidth().clip(CircleShape).background(pal.chip).border(1.5.dp, pal.secundario, CircleShape).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PortadaAnimada(m.portada, 34.dp)
+        T(m.titulo, 14, true, modifier = Modifier.weight(1f), maxLines = 1)
+        Redondo(if (m.sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", 40.dp, true) { MediaBridge.playPausa() }
+        Redondo(Icons.Rounded.SkipNext, "Siguiente", 40.dp, false) { MediaBridge.siguiente() }
     }
 }

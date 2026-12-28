@@ -10,7 +10,6 @@ import androidx.compose.material.icons.rounded.CarCrash
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
@@ -97,10 +96,8 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
             .entrada(70f)
             .fillMaxSize()
             .clip(forma)
-            // Translúcido para que se note el mapa desenfocado, con un resplandor lima desde abajo.
-            .background(pal.panel.copy(alpha = if (pal.oscuro) 0.86f else 0.90f))
-            .background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to pal.primario.copy(alpha = 0.16f)))
-            .border(1.dp, pal.brillo(), forma)
+            .background(pal.panel)
+            .border(2.dp, pal.linea, forma)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -154,7 +151,6 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val forma = RoundedCornerShape(26.dp)
             Box(Modifier.fillMaxWidth().clip(forma).background(pal.chip.copy(alpha = 0.4f)).border(1.dp, pal.brillo(), forma)) {
-                m.portada?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize().blur(40.dp), contentScale = ContentScale.Crop, alpha = 0.4f) }
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PortadaAnimada(m.portada, 170.dp)
                     T(if (m.hay) m.titulo else "Nada sonando", 20, true, maxLines = 2)

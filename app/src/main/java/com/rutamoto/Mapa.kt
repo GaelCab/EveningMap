@@ -1,5 +1,6 @@
 package com.rutamoto
 
+import org.maplibre.android.style.layers.BackgroundLayer
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
@@ -140,6 +141,23 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
     private fun drawable(id: Int): Bitmap = ContextCompat.getDrawable(ctx, id)!!.toBitmap()
 
+    /** Mapa plano: fondo negro, calles grises y nombres discretos para que resalte la ruta. */
+    private fun oscurecer(s: Style) {
+        s.layers.forEach { capa ->
+            val id = capa.id
+            when {
+                capa is BackgroundLayer -> capa.setProperties(PropertyFactory.backgroundColor(0xFF000000.toInt()))
+                capa is LineLayer && (id.contains("road") || id.contains("highway") || id.contains("bridge") || id.contains("tunnel")) -> {
+                    val grande = id.contains("motorway") || id.contains("trunk") || id.contains("primary") || id.contains("major")
+                    capa.setProperties(PropertyFactory.lineColor(if (grande) 0xFF2C2C33.toInt() else 0xFF1D1D22.toInt()))
+                }
+                capa is SymbolLayer -> capa.setProperties(
+                    PropertyFactory.textColor(0xFF6A6A75.toInt()), PropertyFactory.textHaloColor(0xFF000000.toInt())
+                )
+            }
+        }
+    }
+
     private fun preparar(s: Style, pal: Pal) {
         // Edificios en 3D (solo en estilos vectoriales que no los traen).
         if (s.getSource("openmaptiles") != null && s.getLayer("building-3d") == null) {
@@ -147,12 +165,13 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF232322.toInt() else 0xFFE4E5DF.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF16161B.toInt() else 0xFFE8E8EE.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
             s.addLayer(edificios)
         }
+        if (pal.oscuro && s.getSource("openmaptiles") != null) oscurecer(s)
         s.addImage("pin", drawable(R.drawable.ic_pin))
         s.addImage("bloqueo", drawable(R.drawable.ic_bloqueo))
         listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-cercanos", "em-yo").forEach {
@@ -167,7 +186,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", 0xFF10120A.toInt(), 16f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", 0xFF000000.toInt(), 16f).withFilter(principal))
         s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))

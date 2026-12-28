@@ -1,5 +1,12 @@
 package com.rutamoto
 
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,11 +40,22 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
     ui.aviso?.let { texto ->
-        Tarjeta { T(texto, 16, true, maxLines = 2) }
+        // Píldora compacta para dejar ver el mapa.
+        Row(
+            Modifier.clip(CircleShape).background(pal.panel).border(1.5.dp, pal.acento, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = pal.acento, modifier = Modifier.size(20.dp))
+            T(texto, 14, true, maxLines = 2)
+        }
     }
     ui.versionNueva?.let { url ->
-        Tarjeta {
-            T("Hay una versión nueva de Evening Map", 18, true)
+        Tarjeta(borde = pal.secundario) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(52.dp).clip(CircleShape).background(pal.secundario))
+                T("Hay una versión nueva de Evening Map", 16, true, modifier = Modifier.weight(1f), maxLines = 2)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Descargar", true) {
                     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
@@ -49,7 +67,7 @@ fun Mensajes(vm: AppVM, ui: Ui) {
     }
     ui.gasolinaCorta?.let { texto ->
         Tarjeta {
-            T("⛽ $texto", 17, true, maxLines = 3)
+            T(texto, 17, true, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Ver gasolineras", true) { vm.cerrarGasolina(); vm.buscarCercanos("amenity:fuel", "Gasolinera") }
                 Chip("Entendido", false) { vm.cerrarGasolina() }
@@ -57,12 +75,18 @@ fun Mensajes(vm: AppVM, ui: Ui) {
         }
     }
     ui.resumen?.let { r ->
-        Tarjeta {
-            T("Resumen del recorrido", 20, true, pal.acento)
-            T(fmtKm(r.km) + " · " + fmtMin(r.segTotal.toDouble()) + " en total", 22, true)
-            T("Media ${r.velMedia.toInt()} km/h · Máxima ${r.velMax.toInt()} km/h", 16, false)
+        // Tarjeta de rodada completada: bloque lima, lista para captura.
+        val negro = Color.Black
+        Tarjeta(borde = negro, fondo = pal.primario) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                D("Rodada completa", 24, negro, Modifier.weight(1f), maxLines = 2)
+                Image(painterResource(R.drawable.ic_gato), null, Modifier.size(64.dp).clip(CircleShape).background(pal.secundario))
+            }
+            D(fmtKm(r.km), 44, negro)
+            T(fmtMin(r.segTotal.toDouble()) + " en total", 18, true, negro)
+            T("Media ${r.velMedia.toInt()} km/h · Máxima ${r.velMax.toInt()} km/h", 15, false, negro)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (android.os.Build.VERSION.SDK_INT >= 29) Chip("Guardar GPX", true) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) Chip("Guardar GPX", true, morado = true) {
                     vm.aviso(if (guardarGpx(ctx, r)) "Guardado en Descargas." else "No pude guardar el archivo.")
                     vm.cerrarResumen()
                 }
@@ -88,7 +112,7 @@ fun Grande(texto: String, icono: ImageVector, modifier: Modifier, onClick: () ->
     val pal = LocalPal.current
     val forma = RoundedCornerShape(20.dp)
     Row(
-        modifier.height(68.dp).clip(forma).background(pal.vidrio).border(1.dp, pal.brillo(), forma).pulsable(onClick),
+        modifier.height(68.dp).clip(forma).background(pal.panel).border(2.dp, pal.linea, forma).pulsable(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

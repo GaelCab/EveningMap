@@ -39,28 +39,23 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
-/** Cara de vidrio con brillo arriba; encendida usa el degradado de la paleta y proyecta luz. */
+/** Cara plana con contorno de calcomanía; encendida va en color sólido. */
 @Composable
-private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteractionSource): Modifier {
+private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteractionSource, morado: Boolean = false): Modifier {
     val pal = LocalPal.current
     val presionado by toque.collectIsPressedAsState()
     val escala by animateFloatAsState(if (presionado) 0.93f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "pulsado")
-    val elevacion by animateDpAsState(if (presionado) 1.dp else if (activo) 14.dp else 5.dp, tween(150), label = "sombra")
+    val cara = if (!activo) pal.chip else if (morado) pal.secundario else pal.primario
     val forma = RoundedCornerShape(radio.dp)
-    val cara = if (activo) pal.degradado() else Brush.verticalGradient(listOf(pal.panel.copy(alpha = 0.95f), pal.vidrio))
-    val brillo = Brush.verticalGradient(0f to Color.White.copy(alpha = if (activo) 0.28f else 0.10f), 0.5f to Color.Transparent)
-    val borde = if (activo) pal.brillo() else Brush.verticalGradient(listOf(pal.texto.copy(alpha = 0.22f), pal.texto.copy(alpha = 0.04f)))
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
-        .shadow(elevacion, forma, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(forma)
         .background(cara)
-        .background(brillo)
-        .border(1.dp, borde, forma)
+        .border(1.5.dp, if (activo) Color.Black else pal.linea, forma)
 }
 
 @Composable
-fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: () -> Unit) {
+fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, morado: Boolean = false, onClick: () -> Unit) {
     val pal = LocalPal.current
     val toque = remember { MutableInteractionSource() }
     val vibra = LocalHapticFeedback.current
@@ -68,7 +63,7 @@ fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: ()
         Modifier
             .padding(vertical = 3.dp)
             .height(46.dp)
-            .cristal(activo, 12, toque)
+            .cristal(activo, 23, toque, morado)
             .clickable(interactionSource = toque, indication = null) {
                 vibra.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -76,9 +71,10 @@ fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: ()
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
+        val tinta = if (!activo) pal.texto else if (morado) Color.White else pal.sobre
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.sobre else pal.acento, modifier = Modifier.size(20.dp))
-            T(texto, 15, true, if (activo) pal.sobre else pal.texto)
+            T(texto, 15, true, tinta)
         }
     }
 }
