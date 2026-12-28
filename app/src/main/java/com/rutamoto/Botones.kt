@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,9 +49,10 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val forma = RoundedCornerShape(radio.dp)
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
+        .shadow(if (activo) 14.dp else 8.dp, forma, ambientColor = (if (activo) pal.secundario else Color.Black).copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.5f))
         .clip(forma)
-        .background(pal.chip)
-        .border(1.dp, if (activo) pal.secundario else Color.Transparent, forma)
+        .background(Brush.verticalGradient(listOf(pal.chip, pal.panel)))
+        .border(if (activo) 1.5.dp else 1.dp, if (activo) SolidColor(pal.secundario) else pal.brillo(), forma)
 }
 
 @Composable

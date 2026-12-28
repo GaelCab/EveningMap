@@ -14,6 +14,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 data class Pal(
     val bg: Color,
@@ -38,7 +46,9 @@ data class Pal(
     /** Texto secundario e íconos inactivos. */
     val tenue: Color,
     /** Ámbar para peligros y avisos. */
-    val alerta: Color
+    val alerta: Color,
+    /** Morado sutil para halos y detalles secundarios. */
+    val morado: Color = Color(0xFF8B7CF6)
 )
 
 val Letra = FontFamily(
@@ -89,11 +99,31 @@ val PalClara = Pal(
     alerta = Color(0xFFB86E00)
 )
 
-/** Relleno de los botones principales. */
-fun Pal.degradado(): Brush = SolidColor(primario)
+/** Relleno de los botones principales: luz arriba, lima pleno abajo. */
+fun Pal.degradado(): Brush = Brush.verticalGradient(
+    listOf(Color(0xFFD8FF6B), primario, Color(0xFF9BD400))
+)
 
-/** Borde de tarjetas y botones. */
-fun Pal.brillo(): Brush = SolidColor(linea)
+/** Bisel: luz superior de 1px que se apaga hacia abajo con un toque morado. */
+fun Pal.brillo(): Brush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = if (oscuro) 0.14f else 0.65f), linea, morado.copy(alpha = 0.10f))
+)
+
+/** Superficie con volumen: sombra multicapa, degradado direccional y bisel. */
+fun Modifier.superficie(pal: Pal, forma: Shape, fondo: Color? = null, borde: Color? = null, elevacion: Dp = 14.dp): Modifier =
+    this
+        .shadow(elevacion * 2, forma, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
+        .shadow(elevacion, forma, ambientColor = pal.morado.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.45f))
+        .clip(forma)
+        .background(
+            if (fondo != null) Brush.verticalGradient(listOf(fondo, fondo))
+            else Brush.verticalGradient(listOf(pal.chip, pal.panel, pal.panel))
+        )
+        .border(1.dp, borde?.let { SolidColor(it) } ?: pal.brillo(), forma)
+
+/** Sombra ambiental de color para piezas principales (Seguir, IR, Play). */
+fun Modifier.halo(color: Color, forma: Shape, elevacion: Dp = 16.dp): Modifier =
+    this.shadow(elevacion, forma, ambientColor = color.copy(alpha = 0.45f), spotColor = color.copy(alpha = 0.55f))
 
 val LocalPal = staticCompositionLocalOf { PalOscura }
 
