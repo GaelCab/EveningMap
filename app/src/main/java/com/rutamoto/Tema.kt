@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
@@ -115,6 +116,7 @@ fun Modifier.sombraViva(elevacion: Dp, forma: Shape, color: Color): Modifier =
     this.shadow(elevacion, forma, clip = false, ambientColor = color.copy(alpha = 0.45f), spotColor = color.copy(alpha = 0.70f))
 
 /** Halo difuso (blur real en Android 12+; en versiones viejas queda el degradado suave). */
+@OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.haloDifuso(radio: Dp = 18.dp): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) this.blur(radio) else this
 
