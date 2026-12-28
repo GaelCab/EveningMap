@@ -2,6 +2,7 @@ package com.rutamoto
 
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.animation.core.tween
@@ -33,7 +34,9 @@ data class Pal(
     /** Contorno sólido tipo calcomanía. */
     val linea: Color = Color(0xFF2E2E36),
     /** Morado eléctrico para estados y destacados. */
-    val secundario: Color = Color(0xFF8A1FFF)
+    val secundario: Color = Color(0xFF8A1FFF),
+    val luz: Color = Color(0xFF60A5FA),
+    val tenue: Color = Color(0xFF9AA8BE)
 )
 
 val Poppins = FontFamily(
@@ -43,7 +46,7 @@ val Poppins = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold)
 )
 
-val Display = FontFamily(Font(R.font.poppins_bolditalic, FontWeight.Bold))
+val Display = FontFamily(Font(R.font.poppins_bold, FontWeight.Bold, FontStyle.Italic))
 
 /** Modo oscuro (el principal): negro puro, carbón y lima ácida. */
 val PalOscura = Pal(
