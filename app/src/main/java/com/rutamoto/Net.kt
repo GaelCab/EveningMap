@@ -37,6 +37,9 @@ object Net {
         }
     }
 
+    /** Si andas en México, solo se buscan lugares de México. */
+    private fun enMexico(p: LatLon?) = p != null && p.lat in 14.5..32.7 && p.lon in -117.2..-86.7
+
     suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
         val osm = try { nominatim(q, cerca, 5) } catch (e: Exception) { emptyList() }
         // Negocios del DENUE (INEGI) cerca de ti, junto a los de OpenStreetMap.
@@ -46,14 +49,16 @@ object Net {
     /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
     suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
         val base = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(q, "UTF-8")
-        fun probar(url: String) = try { lugares(get(url)) } catch (e: Exception) { emptyList() }
+        fun probar(url: String) = try { lugares(get(url), enMexico(cerca)) } catch (e: Exception) { emptyList() }
         val todos = if (cerca == null) probar("$base&limit=10") else coroutineScope {
             val aqui = "&lat=${cerca.lat}&lon=${cerca.lon}"
             // Lo de tu zona (unos 60 km) se pide aparte para que no lo tape un lugar famoso de lejos.
             val zona = async {
                 probar("$base&limit=15$aqui&bbox=${cerca.lon - 0.6},${cerca.lat - 0.55},${cerca.lon + 0.6},${cerca.lat + 0.55}")
             }
-            val lejos = async { probar("$base&limit=8$aqui&location_bias_scale=0.1") }
+            // Se piden de más porque después se quitan los de otros países.
+            val pais = if (enMexico(cerca)) "&bbox=-118.4,14.5,-86.7,32.7" else ""
+            val lejos = async { probar("$base&limit=20$aqui$pais&location_bias_scale=0.1") }
             val denue = async { Denue.buscarPronto(q, cerca) }
             Denue.unir(zona.await() + lejos.await(), denue.await())
         }
@@ -81,6 +86,7 @@ object Net {
         if (cerca != null) {
             url += "&viewbox=${cerca.lon - 0.5},${cerca.lat + 0.5},${cerca.lon + 0.5},${cerca.lat - 0.5}"
         }
+        if (enMexico(cerca)) url += "&countrycodes=mx"
         val a = JSONArray(get(url))
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
@@ -186,10 +192,10 @@ object Net {
         return out
     }
 
-    private fun lugares(json: String): List<Lugar> {
+    private fun lugares(json: String, soloMexico: Boolean = false): List<Lugar> {
         val a = JSONObject(json).getJSONArray("features")
-        return (0 until a.length()).map {
-            val f = a.getJSONObject(it)
+        val todos = (0 until a.length()).map { a.getJSONObject(it) }
+        return todos.filter { !soloMexico || it.getJSONObject("properties").optString("countrycode", "MX").equals("MX", true) }.map { f ->
             val p = f.getJSONObject("properties")
             val c = f.getJSONObject("geometry").getJSONArray("coordinates")
             val calle = listOf(p.optString("street"), p.optString("housenumber")).filter { s -> s.isNotBlank() }.joinToString(" ")

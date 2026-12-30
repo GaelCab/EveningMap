@@ -53,7 +53,13 @@ object Busqueda {
         val mios = favoritos.filter { grupo(consulta, it.nombre, "") <= 1 }.sortedBy { lejos(it) }.take(3)
         val resto = (delTipo.map { Triple(it, 0, lejos(it)) } +
             otros.map { Triple(it, grupo(consulta, it.nombre, it.detalle), lejos(it)) })
-            .sortedWith(compareBy<Triple<Lugar, Int, Double>> { it.second }.thenBy { it.third })
+            // Primero lo que sí coincide; entre eso, tu zona (30 km), luego la región (150 km) y al final lo lejano.
+            .sortedWith(
+                compareBy<Triple<Lugar, Int, Double>> { if (it.second <= 1) 0 else 1 }
+                    .thenBy { if (it.third <= 30_000) 0 else if (it.third <= 150_000) 1 else 2 }
+                    .thenBy { it.second }
+                    .thenBy { it.third }
+            )
         // Si ya hay suficientes que sí coinciden, lo que no tiene nada que ver sobra.
         val utiles = if (resto.count { it.second <= 1 } >= 3) resto.filter { it.second <= 2 } else resto
         return mios + utiles.map { it.first }

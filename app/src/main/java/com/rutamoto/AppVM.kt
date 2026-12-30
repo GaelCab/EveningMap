@@ -693,6 +693,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                 coroutineScope {
                     val tipo = async { delTipo(t) }
                     val red = Net.sugerir(t, _ui.value.yo)
+                    // Se muestran en cuanto llegan, sin esperar la búsqueda por categoría.
+                    _ui.update { it.copy(sugerencias = ordenar(t, red, emptyList())) }
                     val cerca = tipo.await()
                     _ui.update { it.copy(sugerencias = ordenar(t, red, cerca)) }
                 }
@@ -1359,6 +1361,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun setVoz(v: Boolean) {
         prefs.voz = v
         habla.activo = v
+        if (!v) habla.callar()
         _ui.update { it.copy(voz = v) }
     }
 

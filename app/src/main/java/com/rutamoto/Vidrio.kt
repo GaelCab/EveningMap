@@ -18,34 +18,26 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Sistema de superficies: cristal ahumado, bisel doble y luz ambiental azul/violeta.
-private val NEGRO_AZUL = Color(0xFF050916)
-private val AZUL_ELECTRICO = Color(0xFF176BFF)
-private val VIOLETA_LUZ = Color(0xFF9B68FF)
+// Estética: vidrio ahumado neutro, luz neón lima y negro puro.
+private val NEGRO = Color(0xFF050604)
+private val NEON = Color(0xFFC6FF00)
 
 /** Verdadero cuando el panel va dentro del marco del menú, que ya le pone fondo y borde. */
 val LocalEnMarco = staticCompositionLocalOf { false }
 
 /** Lo elegido va en sólido: blanco de noche y morado de día. */
-val Pal.solido: Color get() = if (oscuro) Color(0xFFF8FAFF) else secundario
-val Pal.sobreSolido: Color get() = if (oscuro) NEGRO_AZUL else Color.White
+val Pal.solido: Color get() = if (oscuro) NEON else secundario
+val Pal.sobreSolido: Color get() = if (oscuro) NEGRO else Color.White
 
-/** Fondo de tarjetas: cristal negro con un reflejo frío en el borde superior. */
+/** Fondo de tarjetas: vidrio ahumado, casi opaco para leerse con sol. */
 fun Pal.fondoTarjeta(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color(0xFF142B58),
-    0.12f to Color(0xFF10234A),
-    0.58f to Color(0xFF091832),
-    1f to Color(0xFF060D20)
-) else Brush.verticalGradient(
-    0f to Color(0xFFFFFFFF),
-    0.48f to Color(0xFFF8F7FF),
-    1f to Color(0xFFEDEBFA)
-)
+    0f to Color(0xF22A2D30), 0.35f to Color(0xF517191B), 1f to Color(0xFA0C0D0E)
+) else Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F2EA)))
 
-/** Riel del menú: azul eléctrico saturado con caída a índigo profundo. */
+/** Riel del menú y barra: lima arriba que se apaga hacia el negro. */
 fun Pal.fondoMorado(): Brush = Brush.linearGradient(
-    colors = if (oscuro) listOf(Color(0xFF286BFF), Color(0xFF1745C8), Color(0xFF101A52), Color(0xFF090F25))
-    else listOf(Color(0xFF6D5BEA), Color(0xFF4E56C9), Color(0xFF293D91), Color(0xFF17234F)),
+    colors = if (oscuro) listOf(Color(0xFF4C6600), Color(0xFF233000), Color(0xFF0E1206), NEGRO)
+    else listOf(Color(0xFF5C7F12), Color(0xFF3D570C), Color(0xFF233306), Color(0xFF141D05)),
     start = Offset.Zero,
     end = Offset(900f, 1500f)
 )
@@ -53,101 +45,74 @@ fun Pal.fondoMorado(): Brush = Brush.linearGradient(
 /** Colores para lo que va encima del riel eléctrico. */
 fun Pal.enMorado(): Pal = copy(
     oscuro = true,
-    bg = Color(0xFF09132D),
-    panel = Color(0xFF101A37),
+    bg = Color(0xFF101208),
+    panel = Color(0xFF15170F),
     texto = Color.White,
     acento = Color.White,
     tenue = Color.White.copy(alpha = 0.72f),
     chip = Color.White.copy(alpha = 0.13f),
-    secundario = Color(0xFFB8A4FF),
+    secundario = Color(0xFFC6FF00),
     alerta = Color(0xFFFFB020)
 )
 
-/** Canto de cristal: línea superior blanca y reflejo inferior azul/violeta. */
+/** Canto de cristal: un hilo de luz arriba y un reflejo lima abajo. */
 fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color(0xFFEAF2FF).copy(alpha = 0.66f),
-    0.10f to AZUL_ELECTRICO.copy(alpha = 0.46f),
-    0.48f to Color.White.copy(alpha = 0.10f),
-    0.88f to VIOLETA_LUZ.copy(alpha = 0.22f),
-    1f to Color(0xFF8CB4FF).copy(alpha = 0.50f)
-) else Brush.verticalGradient(
-    0f to Color.White,
-    0.42f to secundario.copy(alpha = 0.16f),
-    1f to Color(0xFF9B8ACB).copy(alpha = 0.40f)
-)
+    0f to Color.White.copy(alpha = 0.34f),
+    0.18f to Color.White.copy(alpha = 0.09f),
+    0.80f to Color.White.copy(alpha = 0.05f),
+    1f to NEON.copy(alpha = 0.30f)
+) else Brush.verticalGradient(listOf(Color.White, secundario.copy(alpha = 0.28f)))
 
-/** Cara de vidrio con volumen, sombra ambiental y un reflejo diagonal. */
+// Las sombras son cortas a propósito: las filas deslizables recortan las grandes y se ven rectángulos.
+
+/** Vidrio ahumado con una mancha de luz lima detrás, hacia la derecha. */
 fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
     val cara = if (pal.oscuro) Brush.linearGradient(
-        0f to Color(0xFF263B67).copy(alpha = 0.72f),
-        0.18f to Color(0xFF172B50).copy(alpha = 0.94f),
-        0.62f to Color(0xFF0B1832).copy(alpha = 0.97f),
-        1f to Color(0xFF101D3B).copy(alpha = 0.96f),
-        start = Offset.Zero,
-        end = Offset(900f, 1100f)
-    ) else Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.98f),
-        0.52f to Color(0xFFF5F3FF).copy(alpha = 0.94f),
-        1f to Color(0xFFE4E1F4).copy(alpha = 0.96f)
-    )
+        listOf(Color(0xE62C2F32), Color(0xEB151719), Color(0xF00E100D))
+    ) else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EEF1E6)))
     return this
-        .sombra(26.dp, difusa = 30.dp, baja = 9.dp, fuerza = if (pal.oscuro) 0.62f else 0.18f, tinte = if (pal.oscuro) AZUL_ELECTRICO else Color(0xFF5B4B9B))
+        .sombra(26.dp, difusa = 8.dp, baja = 3.dp, fuerza = if (pal.oscuro) 0.45f else 0.14f)
         .clip(forma)
         .background(cara)
         .drawBehind {
             if (pal.oscuro) {
-                // Reflejos laterales como una pieza de vidrio grueso.
-                drawCircle(Brush.radialGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.22f), Color.Transparent), Offset(0f, size.height * 0.22f), size.maxDimension * 0.78f), radius = size.maxDimension * 0.78f, center = Offset(0f, size.height * 0.22f))
-                drawCircle(Brush.radialGradient(listOf(VIOLETA_LUZ.copy(alpha = 0.17f), Color.Transparent), Offset(size.width, size.height), size.maxDimension * 0.62f), radius = size.maxDimension * 0.62f, center = Offset(size.width, size.height))
-                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent, Color.Transparent)), size = size.copy(height = size.height * 0.20f))
-            } else {
-                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), Color.Transparent)), size = size.copy(height = size.height * 0.26f))
-            }
-        }
-        .border(1.15.dp, pal.canto(), forma)
-}
-
-/** Marco exterior: grosor visible, doble canto y luz que se filtra por las esquinas. */
-fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
-    val forma = RoundedCornerShape(radio + grosor)
-    val velo = if (pal.oscuro) Color(0xFF8AA8F8).copy(alpha = 0.13f) else Color.White.copy(alpha = 0.78f)
-    return this
-        .sombra(radio + grosor, difusa = 34.dp, baja = 12.dp, fuerza = if (pal.oscuro) 0.66f else 0.18f, tinte = if (pal.oscuro) AZUL_ELECTRICO else Color(0xFF6656A4))
-        .background(velo, forma)
-        .drawBehind {
-            if (pal.oscuro) {
-                drawRoundRect(Brush.linearGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.28f), Color.Transparent, VIOLETA_LUZ.copy(alpha = 0.22f))), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius((radio + grosor).toPx()))
-            }
-        }
-        .border(1.2.dp, pal.canto(), forma)
-        .padding(grosor)
-}
-
-/** Bloque interior: superficie elevada y brillo superior, sin perder contraste. */
-fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
-    val forma = RoundedCornerShape(radio)
-    val fondo = if (pal.oscuro) Brush.verticalGradient(
-        0f to Color(0xFF263B68),
-        0.16f to Color(0xFF192D55),
-        0.65f to Color(0xFF0D1B36),
-        1f to Color(0xFF091329)
-    ) else Brush.verticalGradient(
-        0f to Color.White,
-        0.55f to Color(0xFFF6F4FF),
-        1f to Color(0xFFEAE7F7)
-    )
-    return this
-        .sombra(radio, difusa = 20.dp, baja = 7.dp, fuerza = if (pal.oscuro) 0.38f else 0.12f, tinte = if (pal.oscuro) AZUL_ELECTRICO else Color(0xFF7767B4))
-        .clip(forma)
-        .background(fondo)
-        .drawBehind {
-            if (pal.oscuro) {
-                drawRect(Brush.horizontalGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.16f), Color.Transparent, VIOLETA_LUZ.copy(alpha = 0.14f))))
-                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent, Color.Transparent)), size = size.copy(height = size.height * 0.22f))
+                val centro = Offset(size.width, size.height * 0.75f)
+                val r = size.minDimension * 1.15f
+                drawCircle(Brush.radialGradient(listOf(NEON.copy(alpha = 0.22f), Color.Transparent), centro, r), r, centro)
             }
         }
         .border(1.dp, pal.canto(), forma)
 }
+
+/** Marco exterior: borde de vidrio grueso. */
+fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
+    val forma = RoundedCornerShape(radio + grosor)
+    val velo = if (pal.oscuro) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.78f)
+    return this
+        .sombra(radio + grosor, difusa = 24.dp, baja = 9.dp, fuerza = if (pal.oscuro) 0.6f else 0.18f)
+        .background(velo, forma)
+        .border(1.dp, pal.canto(), forma)
+        .padding(grosor)
+}
+
+/** Bloque interior: placa de vidrio con un resplandor lima a la derecha. */
+fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
+    val forma = RoundedCornerShape(radio)
+    val fondo = if (pal.oscuro) Brush.verticalGradient(listOf(Color(0xFF222528), Color(0xFF121416)))
+    else Brush.verticalGradient(listOf(Color.White, Color(0xFFEDF0E4)))
+    return this
+        .sombra(radio, difusa = 10.dp, baja = 4.dp, fuerza = if (pal.oscuro) 0.4f else 0.12f)
+        .clip(forma)
+        .background(fondo)
+        .drawBehind {
+            if (pal.oscuro) drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 1f to NEON.copy(alpha = 0.13f)))
+        }
+        .border(1.dp, pal.canto(), forma)
+}
+
+/** Resplandor neón para lo encendido. */
+fun Modifier.neon(pal: Pal, activo: Boolean, radio: Dp): Modifier =
+    if (activo && pal.oscuro) sombra(radio, difusa = 12.dp, baja = 0.dp, fuerza = 0.65f, tinte = NEON) else this
 
 // Cada punto: posición a lo ancho (de 0 a 1), altura en dp, radio en dp y opacidad.
 private val DESTELLOS = listOf(

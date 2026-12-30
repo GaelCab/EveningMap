@@ -105,7 +105,7 @@ fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, con
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (atras != Panel.Ninguno) Boton(Icons.Outlined.ArrowBack, "Atrás", { vm.panel(atras) }, tam = 56.dp)
-            Box(Modifier.weight(1f)) { T(titulo, 24, true) }
+            Box(Modifier.weight(1f)) { T(titulo, 28, true) }
             Boton(Icons.Outlined.Close, "Cerrar", { vm.panel(Panel.Ninguno) }, tam = 56.dp)
         }
         contenido()
@@ -307,7 +307,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
         Switch(
             checked = valor,
             onCheckedChange = onCambio,
-            colors = SwitchDefaults.colors(checkedTrackColor = pal.secundario, checkedThumbColor = Color.White)
+            colors = SwitchDefaults.colors(checkedTrackColor = pal.secundario, checkedThumbColor = if (pal.oscuro) pal.sobre else Color.White)
         )
     }
 }

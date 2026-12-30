@@ -173,7 +173,7 @@ fun marcadorLugar(
     // Un destino sin categoría va en lima con bandera, para no confundirlo con una parada.
     val banderaSola = meta && cat == Categoria.OTRO
     val cara = if (banderaSola) 0xFFB4F000.toInt() else cat.color.toArgb()
-    val tinta = if (banderaSola) 0xFF050916.toInt() else 0xFFFFFFFF.toInt()
+    val tinta = if (banderaSola) 0xFF050604.toInt() else 0xFFFFFFFF.toInt()
 
     if (elegido) c.drawCircle(cx, cy, r + 4 * d, relleno(0x88A78BFA.toInt()))
     c.drawPath(gota, relleno(cara).apply { setShadowLayer(3 * d, 0f, 1.5f * d, 0x99000000.toInt()) })
@@ -183,9 +183,9 @@ fun marcadorLugar(
     if (numero != null || (meta && !banderaSola)) {
         val bx = cx + 15 * d
         val by = cy - 13 * d
-        c.drawCircle(bx, by, 9.5f * d, relleno(if (numero == null) 0xFFB4F000.toInt() else 0xFF050916.toInt()))
+        c.drawCircle(bx, by, 9.5f * d, relleno(if (numero == null) 0xFFB4F000.toInt() else 0xFF050604.toInt()))
         c.drawCircle(bx, by, 9.5f * d, trazo(0xFFFFFFFF.toInt(), 1.5f * d))
-        if (numero == null) dibujarIcono(c, Icons.Filled.Flag, bx, by, 12 * d, 0xFF050916.toInt())
+        if (numero == null) dibujarIcono(c, Icons.Filled.Flag, bx, by, 12 * d, 0xFF050604.toInt())
         else {
             val letra = relleno(0xFFFFFFFF.toInt()).apply {
                 textSize = 12 * d
@@ -216,7 +216,7 @@ fun marcadorPeligro(densidad: Float, icono: ImageVector, color: Int = 0xFFFFB020
     val b = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
     val c = Canvas(b)
     val m = lado / 2f
-    c.drawCircle(m, m, m - 3 * densidad, relleno(0xFF0A1024.toInt()))
+    c.drawCircle(m, m, m - 3 * densidad, relleno(0xFF0D0F10.toInt()))
     c.drawCircle(m, m, m - 3 * densidad, trazo(color, 3 * densidad))
     dibujarIcono(c, icono, m, m, 21 * densidad, color)
     return b

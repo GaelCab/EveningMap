@@ -53,40 +53,40 @@ val Display = FontFamily(Font(R.font.inter_display, FontWeight.Normal))
 
 /** Modo oscuro (el principal): azul eléctrico profundo con relieve de vidrio. */
 val PalOscura = Pal(
-    bg = Color(0xFF030817),
-    vidrio = Color(0xFF07142F),
-    panel = Color(0xFF08152F),
-    chip = Color(0xFF102653),
-    primario = Color(0xFFB4F000),
+    bg = Color(0xFF050604),
+    vidrio = Color(0xFF15171A),
+    panel = Color(0xFF0D0F10),
+    chip = Color(0xFF1E2124),
+    primario = Color(0xFFC6FF00),
     acento = Color(0xFFE2E8F0),
-    sobre = Color(0xFF050916),
+    sobre = Color(0xFF050604),
     texto = Color(0xFFF8FAFC),
-    ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFF244A9A),
+    ruta = Color(0xFFC6FF00),
+    ruta2 = Color(0xFF3A4048),
     oscuro = true,
-    luz = Color(0xFF247BFF),
-    linea = Color(0x99528BFF),
-    secundario = Color(0xFFA78BFA),
-    tenue = Color(0xFF9AAED5),
+    luz = Color(0xFFC6FF00),
+    linea = Color(0x33FFFFFF),
+    secundario = Color(0xFFC6FF00),
+    tenue = Color(0xFFA3A89D),
     alerta = Color(0xFFFFB020)
 )
 
 /** Modo claro: hielo azulado y lavanda, con contraste alto y vidrio luminoso. */
 val PalClara = Pal(
-    bg = Color(0xFFF2F6FF),
+    bg = Color(0xFFF4F6EE),
     vidrio = Color(0xFFFFFFFF),
     panel = Color(0xFFFAFCFF),
-    chip = Color(0xFFE4ECFF),
+    chip = Color(0xFFE7ECD8),
     primario = Color(0xFFB4F000),
     acento = Color(0xFF17264A),
     sobre = Color(0xFF101B38),
     texto = Color(0xFF101A33),
     ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFFB5C7EE),
+    ruta2 = Color(0xFFC9D3B0),
     oscuro = false,
-    luz = Color(0xFF286BFF),
-    linea = Color(0x66769CEB),
-    secundario = Color(0xFF5B58D6),
+    luz = Color(0xFF4D7C0F),
+    linea = Color(0x664D7C0F),
+    secundario = Color(0xFF4D7C0F),
     tenue = Color(0xFF657391),
     alerta = Color(0xFFB86E00)
 )
@@ -113,7 +113,7 @@ fun RutaTheme(pal: Pal, contenido: @Composable () -> Unit) {
     val esquema = if (pal.oscuro) {
         darkColorScheme(
             primary = pal.secundario,
-            onPrimary = Color.White,
+            onPrimary = pal.sobre,
             secondary = pal.acento,
             onSecondary = pal.bg,
             background = pal.bg,

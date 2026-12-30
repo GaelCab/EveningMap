@@ -12,7 +12,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,16 +163,7 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                             .then(
                                 if (elegida) Modifier
                                     .vidrio(morado, forma)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF1C6CFF).copy(alpha = 0.48f),
-                                                Color(0xFF5140C9).copy(alpha = 0.28f),
-                                                Color(0xFF152A55).copy(alpha = 0.20f)
-                                            )
-                                        ), forma
-                                    )
-                                    .border(1.dp, Color(0xFF83B5FF).copy(alpha = 0.72f), forma)
+                                    .border(1.dp, base.secundario.copy(alpha = 0.7f), forma)
                                 else Modifier.vidrio(morado, forma)
                             )
                             .clickable(onClickLabel = nombre) { vm.panel(destino) },
@@ -188,7 +178,7 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                                         .width(3.dp)
                                         .height(26.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF8EDBFF))
+                                        .background(base.secundario)
                                 )
                             }
                             Icon(icono, contentDescription = nombre, tint = tinta, modifier = Modifier.size(26.dp))

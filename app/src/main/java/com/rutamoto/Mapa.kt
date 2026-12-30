@@ -161,23 +161,23 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
     /** Mapa nocturno: azul eléctrico profundo, manzanas azuladas y calles luminosas discretas. */
     private fun oscurecer(s: Style) {
-        val fondo = 0xFF050916.toInt()
-        val manzana = 0xFF101D3B.toInt()
+        val fondo = 0xFF060708.toInt()
+        val manzana = 0xFF101214.toInt()
         s.layers.forEach { capa ->
             val id = capa.id
             when {
                 capa is BackgroundLayer -> capa.setProperties(PropertyFactory.backgroundColor(fondo))
                 capa is FillLayer -> capa.setProperties(
-                    PropertyFactory.fillColor(if (id.contains("water")) 0xFF0B2C66.toInt() else manzana)
+                    PropertyFactory.fillColor(if (id.contains("water")) 0xFF0C1A20.toInt() else manzana)
                 )
                 capa is FillExtrusionLayer -> capa.setProperties(PropertyFactory.fillExtrusionColor(manzana))
                 capa is LineLayer && (id.contains("road") || id.contains("highway") || id.contains("bridge") || id.contains("tunnel")) -> {
                     val grande = listOf("motorway", "trunk", "primary", "secondary", "major").any { id.contains(it) }
-                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF286BFF.toInt() else 0xFF173B80.toInt()
+                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF565D66.toInt() else 0xFF2A2F36.toInt()
                     capa.setProperties(PropertyFactory.lineColor(color))
                 }
                 capa is SymbolLayer -> capa.setProperties(
-                    PropertyFactory.textColor(0xFF64748B.toInt()), PropertyFactory.textHaloColor(fondo)
+                    PropertyFactory.textColor(0xFF858B80.toInt()), PropertyFactory.textHaloColor(fondo)
                 )
             }
         }
@@ -190,7 +190,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF101A30.toInt() else 0xFFE2E8F0.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF15181B.toInt() else 0xFFE2E8F0.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
@@ -230,7 +230,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFF050916.toInt() else 0xFFFFFFFF.toInt(), 16f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFF060708.toInt() else 0xFFFFFFFF.toInt(), 16f).withFilter(principal))
         s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
@@ -257,7 +257,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.textOptional(true),
             PropertyFactory.textAllowOverlap(false),
             PropertyFactory.textColor(if (pal.oscuro) 0xFFF1F5F9.toInt() else 0xFF1E293B.toInt()),
-            PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF050916.toInt() else 0xFFFFFFFF.toInt()),
+            PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF060708.toInt() else 0xFFFFFFFF.toInt()),
             PropertyFactory.textHaloWidth(1.6f)
         )
         s.addLayer(capaCercanos)
@@ -296,7 +296,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 // Si el nombre no cabe, se queda al menos el ícono.
                 PropertyFactory.textOptional(true),
                 PropertyFactory.textColor(if (pal.oscuro) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()),
-                PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF050916.toInt() else 0xFFFFFFFF.toInt()),
+                PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF060708.toInt() else 0xFFFFFFFF.toInt()),
                 PropertyFactory.textHaloWidth(1.4f)
             )
             s.addLayer(capa)
@@ -525,7 +525,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             addUpdateListener { a ->
                 val f = a.animatedValue as Float
                 estilo?.getLayer("em-pulso")?.setProperties(
-                    PropertyFactory.circleColor(0xFFA78BFA.toInt()),
+                    PropertyFactory.circleColor(0xFFC6FF00.toInt()),
                     PropertyFactory.circleRadius(16f + 30f * f),
                     PropertyFactory.circleOpacity(0.4f * (1f - f))
                 )

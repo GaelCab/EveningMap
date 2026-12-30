@@ -50,6 +50,7 @@ private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteract
     val forma = RoundedCornerShape(radio.dp)
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
+        .neon(pal, activo, radio.dp)
         .vidrio(pal, forma)
         .background(pal.solido.copy(alpha = lleno), forma)
 }
@@ -110,7 +111,7 @@ fun <V> Selector(opciones: List<Pair<String, V>>, elegido: V, onElegir: (V) -> U
     BoxWithConstraints(Modifier.fillMaxWidth().vidrio(pal, forma).padding(4.dp)) {
         val ancho = maxWidth / opciones.size
         val x by animateDpAsState(ancho * indice.coerceAtLeast(0), spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 280f), label = "marca")
-        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).clip(RoundedCornerShape(24.dp)).background(pal.solido))
+        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).neon(pal, true, 23.dp).clip(RoundedCornerShape(24.dp)).background(pal.solido))
         Row(Modifier.fillMaxWidth()) {
             opciones.forEachIndexed { i, (nombre, valor) ->
                 val color by animateColorAsState(if (i == indice) pal.sobreSolido else pal.tenue, label = "color")

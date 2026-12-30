@@ -78,6 +78,8 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.animation.AnimatedVisibility
@@ -194,7 +196,7 @@ fun Boton(
             .size(tam)
             .then(
                 if (fondo != null) Modifier.sombra(tam / 2, difusa = 16.dp, baja = 6.dp, fuerza = pal.fuerzaSombra).relieve(fondo, forma, pal.oscuro)
-                else Modifier.vidrio(pal, forma).background(pal.solido.copy(alpha = lleno), forma)
+                else Modifier.neon(pal, activo, tam / 2).vidrio(pal, forma).background(pal.solido.copy(alpha = lleno), forma)
             )
             .then(if (borde != null) Modifier.border(1.5.dp, borde, forma) else Modifier)
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
@@ -847,7 +849,16 @@ fun Controles(vm: AppVM, ui: Ui, holder: MapaHolder, conPestanas: Boolean) {
         val pal = LocalPal.current
         val t = 58.dp
         Boton(Icons.Outlined.MyLocation, "Mi ubicación", { vm.centrar() }, activo = ui.siguiendo, tam = t, modifier = Modifier.aparecer(0))
-        // Separa el centrado GPS del resto.
+        Boton(
+            if (ui.voz) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+            if (ui.voz) "Silenciar indicaciones" else "Activar indicaciones por voz",
+            {
+                vm.setVoz(!ui.voz)
+                vm.aviso(if (ui.voz) "Indicaciones silenciadas" else "Indicaciones activadas")
+            },
+            tam = t, modifier = Modifier.aparecer(10), tinta = if (ui.voz) null else pal.alerta
+        )
+        // Separa el centrado GPS y la voz del resto.
         Box(Modifier.padding(vertical = 1.dp).width(28.dp).height(3.dp).clip(CircleShape).background(pal.tenue.copy(alpha = 0.45f)))
         Boton(Icons.Outlined.VisibilityOff, "Esconder interfaz", { vm.soloMapa(true) }, tam = t, modifier = Modifier.aparecer(20))
         if (!musicaALaVista) Box(Modifier.aparecer(30), contentAlignment = Alignment.Center) {
