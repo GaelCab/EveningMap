@@ -78,8 +78,7 @@ private fun Lista(vm: AppVM, ui: Ui) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(pal.bg)
+                    .bloque(pal, 24.dp)
                     .pulsable { vm.verRecorrido(r.inicio) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -159,7 +158,7 @@ private fun Par(a: String, va: String, b: String, vb: String) {
 @Composable
 private fun Dato(nombre: String, valor: String, modifier: Modifier) {
     val pal = LocalPal.current
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(pal.bg).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(modifier.bloque(pal, 24.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
         T(nombre, 13, false, pal.tenue, maxLines = 1)
         Num(valor, 24, FontWeight.Bold, pal.texto)
     }
@@ -169,7 +168,7 @@ private fun Dato(nombre: String, valor: String, modifier: Modifier) {
 @Composable
 private fun Trazo(r: Recorrido) {
     val pal = LocalPal.current
-    Canvas(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(18.dp)).background(pal.bg)) {
+    Canvas(Modifier.fillMaxWidth().height(200.dp).bloque(pal, 24.dp)) {
         if (r.pts.size < 2) return@Canvas
         val k = cos(r.pts.first().lat * Math.PI / 180)
         val xs = r.pts.map { it.lon * k }

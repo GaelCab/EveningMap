@@ -1,5 +1,6 @@
 package com.rutamoto
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.layout.size
@@ -96,11 +97,25 @@ fun Mensajes(vm: AppVM, ui: Ui) {
 /** Barra de inicio: rodada, peligro y el resto del menú, en una sola fila pareja. */
 @Composable
 fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
-    val pal = LocalPal.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Grande(if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", Icons.Outlined.Groups, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
-        Grande("Peligro", Icons.Outlined.Warning, Modifier.weight(1f), tinte = pal.alerta) { vm.panel(Panel.Peligros) }
-        Boton(if (menu) Icons.Outlined.Close else Icons.Outlined.Menu, "Menú", onMenu, tam = 64.dp, activo = menu, forma = RoundedCornerShape(22.dp))
+    val base = LocalPal.current
+    val pal = base.enMorado()
+    val forma = RoundedCornerShape(32.dp)
+    CompositionLocalProvider(LocalPal provides pal) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .sombra(35.dp, fuerza = base.fuerzaSombra)
+                .funda(base, 32.dp, 3.dp)
+                .clip(forma)
+                .background(base.fondoMorado())
+                .border(1.dp, pal.canto(), forma)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Grande(if (ui.grupo.isBlank()) "Rodada" else "Rodada (${ui.miembros.size + 1})", Icons.Outlined.Groups, Modifier.weight(1f)) { vm.panel(Panel.Grupo) }
+            Grande("Peligro", Icons.Outlined.Warning, Modifier.weight(1f), tinte = pal.alerta) { vm.panel(Panel.Peligros) }
+            Boton(if (menu) Icons.Outlined.Close else Icons.Outlined.Menu, "Menú", onMenu, tam = 56.dp, activo = menu)
+        }
     }
 }
 
@@ -108,9 +123,9 @@ fun BarraInicio(vm: AppVM, ui: Ui, menu: Boolean, onMenu: () -> Unit) {
 @Composable
 fun Grande(texto: String, icono: ImageVector, modifier: Modifier, tinte: Color? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(22.dp)
+    val forma = RoundedCornerShape(28.dp)
     Row(
-        modifier.height(64.dp).sombra(22.dp, difusa = 18.dp, baja = 8.dp, fuerza = pal.fuerzaSombra).relieve(pal.panel, forma, pal.oscuro).pulsable(onClick),
+        modifier.height(56.dp).vidrio(pal, forma).pulsable(onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

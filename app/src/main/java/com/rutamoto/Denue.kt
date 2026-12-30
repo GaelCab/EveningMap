@@ -1,6 +1,10 @@
 package com.rutamoto
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -113,35 +117,42 @@ object Denue {
 
     /**
      * Cercanos de una categoría vía DENUE cubriendo ~15 km: la API acepta
-     * máximo 5 km por consulta, así que se consulta una cuadrícula 3x3 de
-     * centros desplazados 6 km (centro + cardinales + diagonales) y se
-     * deduplica. Sin esto solo salían los negocios a menos de 5 km.
+     * máximo 5 km por consulta, así que se consulta una cuadrícula 3x3.
+     * Cada respuesta se entrega en [parcial] en cuanto llega, sin esperar a las demás.
      */
-    suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> {
-        val palabras = PALABRAS_CATEGORIA[etiqueta] ?: return emptyList()
+    suspend fun cercanos(etiqueta: String, cerca: LatLon, parcial: suspend (List<Lugar>) -> Unit) {
+        val palabras = PALABRAS_CATEGORIA[etiqueta] ?: return
         val tipo = TIPO_CATEGORIA[etiqueta] ?: ""
         val pasoLat = 6000.0 / 111320.0
         val pasoLon = 6000.0 / (111320.0 * kotlin.math.cos(Math.toRadians(cerca.lat)).coerceAtLeast(0.2))
-        val centros = (-1..1).flatMap { dy ->
-            (-1..1).map { dx -> LatLon(cerca.lat + dy * pasoLat, cerca.lon + dx * pasoLon) }
+        // Primero tu zona y al final las esquinas.
+        val centros = (-1..1).flatMap { dy -> (-1..1).map { dx -> dy to dx } }
+            .sortedBy { (dy, dx) -> dy * dy + dx * dx }
+            .map { (dy, dx) -> LatLon(cerca.lat + dy * pasoLat, cerca.lon + dx * pasoLon) }
+        coroutineScope {
+            centros.forEach { centro ->
+                palabras.forEach { palabra -> launch { parcial(buscar(palabra, centro, 5000, tipo)) } }
+            }
         }
-        val listas = coroutineScope {
-            palabras.flatMap { palabra ->
-                centros.map { centro -> async { buscar(palabra, centro, 5000, tipo) } }
-            }.map { it.await() }
-        }
-        return listas.fold(emptyList<Lugar>()) { acc, l -> unir(acc, l) }
-            .filter { dist(cerca, LatLon(it.lat, it.lon)) <= 15000 }
-            .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
-            .take(60)
+    }
+
+    private val fondo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Para las sugerencias al escribir: si el INEGI tarda, no se le espera.
+     * La consulta sigue y queda en caché para la siguiente letra.
+     */
+    suspend fun buscarPronto(palabra: String, cerca: LatLon): List<Lugar> {
+        val tarea = fondo.async { buscar(palabra, cerca) }
+        return withTimeoutOrNull(2000) { tarea.await() } ?: emptyList()
     }
 
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", "EveningMap/1.0 (app personal de navegacion)")
         c.setRequestProperty("Accept", "application/json")
-        c.connectTimeout = 6000
-        c.readTimeout = 8000
+        c.connectTimeout = 4000
+        c.readTimeout = 5000
         try {
             if (c.responseCode !in 200..299) return ""
             return c.inputStream.bufferedReader().use { it.readText() }
@@ -185,19 +196,24 @@ object Denue {
         return out
     }
 
+    private val MARCAS = Regex("\\p{M}+")
+
     private fun limpio(t: String): String =
-        Normalizer.normalize(t.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        Normalizer.normalize(t.lowercase(), Normalizer.Form.NFD).replace(MARCAS, "")
 
     /** Junta dos listas quitando el mismo negocio repetido (mismo nombre a <150 m). */
     fun unir(base: List<Lugar>, extra: List<Lugar>): List<Lugar> {
         if (extra.isEmpty()) return base
+        // Se agrupa por nombre: con cientos de negocios, comparar todos contra todos era muy lento.
+        val porNombre = HashMap<String, MutableList<Lugar>>()
+        base.forEach { porNombre.getOrPut(limpio(it.nombre)) { ArrayList() }.add(it) }
         val out = ArrayList(base)
         for (x in extra) {
-            val repetido = out.any {
-                limpio(it.nombre) == limpio(x.nombre) &&
-                    dist(LatLon(it.lat, it.lon), LatLon(x.lat, x.lon)) < 150
+            val iguales = porNombre.getOrPut(limpio(x.nombre)) { ArrayList() }
+            if (iguales.none { dist(LatLon(it.lat, it.lon), LatLon(x.lat, x.lon)) < 150 }) {
+                out.add(x)
+                iguales.add(x)
             }
-            if (!repetido) out.add(x)
         }
         return out
     }

@@ -92,20 +92,20 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PanelContenedor(titulo: String, vm: AppVM, atras: Panel = Panel.Ninguno, contenido: @Composable () -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(22.dp)
+    val forma = RoundedCornerShape(26.dp)
+    // Dentro del menú, el marco ya pone el fondo.
+    val enMarco = LocalEnMarco.current
     Column(
         Modifier
             .entrada(70f)
             .fillMaxSize()
-            .clip(forma)
-            .background(pal.panel)
-            .border(1.dp, pal.linea, forma)
+            .then(if (enMarco) Modifier else Modifier.funda(pal, 26.dp).clip(forma).background(pal.panel).border(1.dp, pal.canto(), forma))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (atras != Panel.Ninguno) Boton(Icons.Outlined.ArrowBack, "Atrás", { vm.panel(atras) }, tam = 56.dp)
-            Box(Modifier.weight(1f)) { T(titulo, 26, true) }
+            Box(Modifier.weight(1f)) { T(titulo, 24, true) }
             Boton(Icons.Outlined.Close, "Cerrar", { vm.panel(Panel.Ninguno) }, tam = 56.dp)
         }
         contenido()
@@ -153,7 +153,7 @@ fun PanelMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
         LaunchedEffect(Unit) { MediaBridge.iniciar(ctx) }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val forma = RoundedCornerShape(26.dp)
-            Box(Modifier.fillMaxWidth().clip(forma).background(pal.bg)) {
+            Box(Modifier.fillMaxWidth().bloque(pal, 26.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PortadaAnimada(m.portada, 170.dp)
                     T(if (m.hay) m.titulo else "Nada sonando", 20, true, maxLines = 2)
@@ -291,7 +291,7 @@ fun Renombrar(actual: String, onGuardar: (String) -> Unit, onCancelar: () -> Uni
 fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boolean) -> Unit) {
     val pal = LocalPal.current
     Row(
-        Modifier.aparecer(90).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(pal.chip.copy(alpha = 0.38f))
+        Modifier.aparecer(90).fillMaxWidth().bloque(pal, 24.dp)
             .pulsable { onCambio(!valor) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -404,8 +404,7 @@ fun Campo(valor: String, etiqueta: String, onCambio: (String) -> Unit, modifier:
         modifier
             .fillMaxWidth()
             .height(60.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(pal.chip.copy(alpha = if (pal.oscuro) 0.6f else 1f))
+            .vidrio(pal, RoundedCornerShape(30.dp))
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -492,7 +491,7 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
                 Chip("Unirme con código", false) { vm.guardarGrupo(nombre, codigo) }
             } else {
                 Column(
-                    Modifier.aparecer(60).fillMaxWidth().background(pal.chip, RoundedCornerShape(20.dp)).padding(16.dp),
+                    Modifier.aparecer(60).fillMaxWidth().bloque(pal, 24.dp).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -601,8 +600,7 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                         .fillMaxWidth()
                         .aparecer(TIPOS_PELIGRO.indexOf(t) * 45)
                         .height(62.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(pal.bg)
+                        .bloque(pal, 31.dp)
                         .pulsable { vm.reportarPeligro(t) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,

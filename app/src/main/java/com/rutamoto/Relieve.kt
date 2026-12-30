@@ -70,10 +70,19 @@ fun Modifier.sombra(
         }
     }
 
-/** Luz desde arriba: cara un poco más clara, bisel de 1px arriba y casi nada abajo. */
+/** Luz desde arriba: un brillo en la mitad de arriba y canto de vidrio alrededor. */
 fun Modifier.relieve(base: Color, forma: Shape, oscuro: Boolean, luz: Float = 0.055f, bisel: Float = 0.13f): Modifier {
-    val cara = Brush.verticalGradient(listOf(lerp(base, Color.White, if (oscuro) luz else 0f), base))
-    val borde = if (oscuro) Brush.verticalGradient(listOf(Color.White.copy(alpha = bisel), Color.White.copy(alpha = 0.04f)))
+    val brillo = if (oscuro) luz else 0f
+    val cara = Brush.verticalGradient(
+        0f to lerp(base, Color.White, minOf(1f, brillo * 1.8f)),
+        0.5f to lerp(base, Color.White, brillo * 0.3f),
+        1f to base
+    )
+    val borde = if (oscuro) Brush.verticalGradient(
+        0f to Color.White.copy(alpha = minOf(1f, bisel * 2.2f)),
+        0.4f to Color.White.copy(alpha = 0.05f),
+        1f to Color.White.copy(alpha = bisel * 0.8f)
+    )
     else Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.10f)))
     return clip(forma).background(cara).border(1.dp, borde, forma)
 }

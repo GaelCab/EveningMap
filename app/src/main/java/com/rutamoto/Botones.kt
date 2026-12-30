@@ -40,18 +40,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
-/** Cara con relieve; encendida se tiñe de morado. */
+/** Cara de vidrio; encendida pasa a sólido. */
 @Composable
 private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteractionSource): Modifier {
     val pal = LocalPal.current
     val presionado by toque.collectIsPressedAsState()
     val escala by animateFloatAsState(if (presionado) 0.95f else 1f, spring(Spring.DampingRatioNoBouncy), label = "pulsado")
+    val lleno by animateFloatAsState(if (activo) 1f else 0f, tween(220), label = "lleno")
     val forma = RoundedCornerShape(radio.dp)
     return this
         .graphicsLayer { scaleX = escala; scaleY = escala }
-        .sombra(radio.dp, difusa = 8.dp, baja = 3.dp, fuerza = pal.fuerzaSombra * 0.7f)
-        .relieve(if (activo) lerp(pal.chip, pal.secundario, 0.2f) else pal.chip, forma, pal.oscuro)
-        .then(if (activo) Modifier.border(1.5.dp, pal.secundario, forma) else Modifier)
+        .vidrio(pal, forma)
+        .background(pal.solido.copy(alpha = lleno), forma)
 }
 
 @Composable
@@ -72,8 +72,8 @@ fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: ()
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.secundario else pal.tenue, modifier = Modifier.size(20.dp))
-            T(texto, 15, true, pal.texto)
+            if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.sobreSolido else pal.tenue, modifier = Modifier.size(20.dp))
+            T(texto, 15, true, if (activo) pal.sobreSolido else pal.texto)
         }
     }
 }
@@ -87,7 +87,7 @@ fun Mosaico(texto: String, icono: ImageVector, activo: Boolean, modifier: Modifi
     Column(
         modifier
             .height(92.dp)
-            .cristal(activo, 22, toque)
+            .cristal(activo, 26, toque)
             .clickable(interactionSource = toque, indication = null) {
                 vibra.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -96,8 +96,8 @@ fun Mosaico(texto: String, icono: ImageVector, activo: Boolean, modifier: Modifi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icono, contentDescription = null, tint = if (activo) pal.secundario else pal.acento, modifier = Modifier.size(34.dp))
-        T(texto, 13, true, pal.texto, maxLines = 1)
+        Icon(icono, contentDescription = null, tint = if (activo) pal.sobreSolido else pal.acento, modifier = Modifier.size(34.dp))
+        T(texto, 13, true, if (activo) pal.sobreSolido else pal.texto, maxLines = 1)
     }
 }
 
@@ -105,17 +105,17 @@ fun Mosaico(texto: String, icono: ImageVector, activo: Boolean, modifier: Modifi
 @Composable
 fun <V> Selector(opciones: List<Pair<String, V>>, elegido: V, onElegir: (V) -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(18.dp)
+    val forma = RoundedCornerShape(28.dp)
     val indice = opciones.indexOfFirst { it.second == elegido }
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(forma).background(pal.bg).border(1.dp, pal.linea, forma).padding(4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().vidrio(pal, forma).padding(4.dp)) {
         val ancho = maxWidth / opciones.size
         val x by animateDpAsState(ancho * indice.coerceAtLeast(0), spring(dampingRatio = 0.75f, stiffness = 350f), label = "marca")
-        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).clip(RoundedCornerShape(14.dp)).background(pal.chip).border(1.dp, pal.secundario, RoundedCornerShape(14.dp)))
+        if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).clip(RoundedCornerShape(24.dp)).background(pal.solido))
         Row(Modifier.fillMaxWidth()) {
             opciones.forEachIndexed { i, (nombre, valor) ->
-                val color by animateColorAsState(if (i == indice) pal.texto else pal.tenue, label = "color")
+                val color by animateColorAsState(if (i == indice) pal.sobreSolido else pal.tenue, label = "color")
                 Box(
-                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).clickable { onElegir(valor) },
+                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(24.dp)).clickable { onElegir(valor) },
                     contentAlignment = Alignment.Center
                 ) { T(nombre, 15, true, color, maxLines = 1) }
             }

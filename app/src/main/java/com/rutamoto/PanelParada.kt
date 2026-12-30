@@ -68,7 +68,7 @@ fun PanelParada(vm: AppVM, ui: Ui) {
                 keyboardActions = KeyboardActions(onSearch = { vm.sugerir(texto) }),
                 decorationBox = { campo ->
                     Box(
-                        fila.height(56.dp).clip(RoundedCornerShape(16.dp)).background(pal.bg.copy(alpha = 0.65f)).padding(horizontal = 16.dp),
+                        fila.height(56.dp).vidrio(pal, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (texto.isEmpty()) T("Dirección o lugar…", 18, false, pal.texto.copy(alpha = 0.5f))

@@ -42,14 +42,14 @@ data class Pal(
 )
 
 val Letra = FontFamily(
-    Font(R.font.fira_regular, FontWeight.Normal),
-    Font(R.font.fira_medium, FontWeight.Medium),
-    Font(R.font.fira_semibold, FontWeight.SemiBold),
-    Font(R.font.fira_bold, FontWeight.Bold)
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
 )
 
-/** Para números y títulos grandes: condensada y muy pesada. */
-val Display = FontFamily(Font(R.font.anton, FontWeight.Normal))
+/** Para títulos grandes: Inter de exhibición, muy gruesa. */
+val Display = FontFamily(Font(R.font.inter_display, FontWeight.Normal))
 
 /** Modo oscuro (el principal): azul noche con relieve. */
 val PalOscura = Pal(

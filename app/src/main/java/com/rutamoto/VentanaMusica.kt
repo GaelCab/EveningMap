@@ -97,8 +97,11 @@ fun TarjetaMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier = 
         modifier
             .entrada()
             .fillMaxWidth()
-            .sombra(22.dp, fuerza = pal.fuerzaSombra)
-            .relieve(pal.panel, RoundedCornerShape(22.dp), pal.oscuro)
+            .sombra(28.dp, fuerza = pal.fuerzaSombra)
+            .funda(pal, 24.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(pal.fondoTarjeta())
+            .border(1.dp, pal.canto(), RoundedCornerShape(24.dp))
     ) {
         FondoPortada(m.portada, Modifier.matchParentSize())
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,8 +130,11 @@ fun CapsulaMusica(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier = 
     Box(
         modifier
             .entrada()
-            .sombra(30.dp, fuerza = pal.fuerzaSombra)
-            .relieve(pal.panel, RoundedCornerShape(30.dp), pal.oscuro)
+            .sombra(34.dp, fuerza = pal.fuerzaSombra)
+            .funda(pal, 30.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(pal.fondoTarjeta())
+            .border(1.dp, pal.canto(), RoundedCornerShape(30.dp))
     ) {
         FondoPortada(m.portada, Modifier.matchParentSize())
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -169,10 +175,11 @@ fun Redondo(icono: ImageVector, desc: String, tam: Dp, principal: Boolean, onCli
         Modifier
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .size(tam)
-            .sombra(tam / 2, difusa = 12.dp, baja = 4.dp, fuerza = pal.fuerzaSombra * 0.7f)
-            .relieve(
-                if (principal) pal.primario else pal.chip, CircleShape, pal.oscuro || principal,
-                luz = if (principal) 0.25f else 0.07f, bisel = if (principal) 0.7f else 0.13f
+            .then(
+                if (principal) Modifier
+                    .sombra(tam / 2, difusa = 12.dp, baja = 4.dp, fuerza = pal.fuerzaSombra * 0.7f)
+                    .relieve(pal.primario, CircleShape, true, luz = 0.25f, bisel = 0.7f)
+                else Modifier.vidrio(pal, CircleShape)
             )
             .clickable(interactionSource = toque, indication = null, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center

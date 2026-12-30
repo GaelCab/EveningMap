@@ -159,9 +159,8 @@ private fun Medidor(ui: Ui) {
 @Composable
 private fun Bloque(titulo: String, icono: ImageVector, contenido: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPal.current
-    val forma = RoundedCornerShape(20.dp)
     Column(
-        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).clip(forma).background(pal.bg).padding(14.dp),
+        Modifier.entrada(50f).fillMaxWidth().animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f)).bloque(pal, 24.dp).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +190,7 @@ private fun Campo(etiqueta: String, inicial: String, siempre: Boolean = false, o
                 modifier = Modifier.weight(1f),
                 decorationBox = { campo ->
                     Box(
-                        Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(pal.chip).padding(horizontal = 14.dp),
+                        Modifier.height(52.dp).vidrio(pal, RoundedCornerShape(26.dp)).padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (texto.isEmpty()) T("0", 22, false, pal.texto.copy(alpha = 0.35f))

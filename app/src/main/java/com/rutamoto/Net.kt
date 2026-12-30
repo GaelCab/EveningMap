@@ -3,6 +3,9 @@ package com.rutamoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,7 +54,7 @@ object Net {
                 probar("$base&limit=15$aqui&bbox=${cerca.lon - 0.6},${cerca.lat - 0.55},${cerca.lon + 0.6},${cerca.lat + 0.55}")
             }
             val lejos = async { probar("$base&limit=8$aqui&location_bias_scale=0.1") }
-            val denue = async { Denue.buscar(q, cerca) }
+            val denue = async { Denue.buscarPronto(q, cerca) }
             Denue.unir(zona.await() + lejos.await(), denue.await())
         }
         // Photon a veces responde vacío; entonces se pregunta a Nominatim.
@@ -100,45 +103,71 @@ object Net {
         }
     }
 
+    // Caché de cercanos por categoría+zona (~2 km), 5 minutos: repetir la
+    // misma categoría cerca de ti responde al instante sin red.
+    private data class EntradaCercanos(val cuando: Long, val lugares: List<Lugar>)
+    private val cacheCercanos = HashMap<String, EntradaCercanos>()
+    private fun claveCercanos(etiqueta: String, cerca: LatLon) =
+        "$etiqueta|${(cerca.lat * 50).toInt()},${(cerca.lon * 50).toInt()}"
+
     /**
      * Lugares de una categoría (gasolineras, talleres…) a 15 km, del más
-     * cercano al más lejano. Fuentes: Overpass (OpenStreetMap, radio real),
-     * Photon y DENUE (cuadrícula). Antes solo Photon reverse + DENUE 5 km
-     * y salían unos 6; Photon reverse además devuelve vacío en zonas rurales.
+     * cercano al más lejano. Fuentes: Overpass (OpenStreetMap) y DENUE; Photon reverse se quitó por lento y vacío en zona rural.
+     * [parcial] recibe la lista conforme van contestando, para no esperar a la más lenta.
      */
-    suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> = withContext(Dispatchers.IO) {
-        coroutineScope {
-            val overpass = async { try { overpass(etiqueta, cerca) } catch (e: Exception) { emptyList() } }
-            val osm = async {
-                try {
-                    val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=30&osm_tag=" +
-                        URLEncoder.encode(etiqueta, "UTF-8")
-                    lugares(get(url))
-                } catch (e: Exception) {
-                    emptyList()
+    suspend fun cercanos(etiqueta: String, cerca: LatLon, parcial: (List<Lugar>) -> Unit = {}): List<Lugar> =
+        withContext(Dispatchers.IO) {
+            val clave = claveCercanos(etiqueta, cerca)
+            synchronized(cacheCercanos) { cacheCercanos[clave] }
+                ?.takeIf { System.currentTimeMillis() - it.cuando < 5 * 60_000 }
+                ?.let { parcial(it.lugares); return@withContext it.lugares }
+            val candado = Mutex()
+            var todos = emptyList<Lugar>()
+            var lista = emptyList<Lugar>()
+            suspend fun sumar(nuevos: List<Lugar>) = candado.withLock {
+                val dentro = nuevos.filter { dist(cerca, LatLon(it.lat, it.lon)) <= 15000 }
+                val junto = Denue.unir(todos, dentro)
+                if (junto.size > todos.size) {
+                    todos = junto
+                    val conNombre = junto.filter { it.nombre.isNotBlank() && it.nombre != "Lugar" && it.nombre != "Gasolinera" }
+                    val corta = (if (conNombre.isNotEmpty()) conNombre else junto)
+                        .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }.take(100)
+                    if (corta != lista) {
+                        lista = corta
+                        parcial(corta)
+                    }
                 }
             }
-            val denue = async { Denue.cercanos(etiqueta, cerca) }
-            // DENUE primero: trae nombre comercial y dirección en México;
-            // Overpass/Photon rellenan lo que falte sin duplicar sucursales.
-            Denue.unir(Denue.unir(denue.await(), overpass.await()), osm.await())
-                .filter { dist(cerca, LatLon(it.lat, it.lon)) <= 15000 }
-                .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
-                .take(30)
+            coroutineScope {
+                launch { sumar(try { overpass(etiqueta, cerca) } catch (e: Exception) { emptyList() }) }
+                    )
+                }
+                launch { Denue.cercanos(etiqueta, cerca) { sumar(it) } }
+            }
+            if (lista.isNotEmpty()) synchronized(cacheCercanos) {
+                cacheCercanos[clave] = EntradaCercanos(System.currentTimeMillis(), lista)
+            }
+            lista
         }
-    }
 
-    /** OpenStreetMap vía Overpass: todos los de la categoría en 15 km, con nombre. */
+    /** Etiquetas de OpenStreetMap que cuentan como la misma categoría. */
+    private val PARECIDOS = mapOf(
+        "amenity:restaurant" to "restaurant|fast_food|food_court",
+        "amenity:cafe" to "cafe|ice_cream",
+        "shop:convenience" to "convenience|supermarket",
+        "shop:motorcycle" to "motorcycle|motorcycle_repair|car_repair"
+    )
+
+    /** OpenStreetMap vía Overpass: todos los de la categoría en 15 km. */
     private fun overpass(etiqueta: String, cerca: LatLon): List<Lugar> {
         val clave = etiqueta.substringBefore(":")
         val valor = etiqueta.substringAfter(":", "")
         if (valor.isBlank()) return emptyList()
-        val q = "[out:json][timeout:20];" +
-            "(node[\"$clave\"=\"$valor\"](around:15000,${cerca.lat},${cerca.lon});" +
-            "way[\"$clave\"=\"$valor\"](around:15000,${cerca.lat},${cerca.lon}););" +
-            "out center 80;"
+        val q = "[out:json][timeout:8];" +
+            "nwr[\"$clave\"~\"^(${PARECIDOS[etiqueta] ?: valor})$\"](around:15000,${cerca.lat},${cerca.lon});" +
+            "out center 300;"
         val url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")
-        val elementos = JSONObject(get(url, 25000)).optJSONArray("elements") ?: return emptyList()
+        val elementos = JSONObject(get(url, 9000)).optJSONArray("elements") ?: return emptyList()
         val out = ArrayList<Lugar>()
         for (i in 0 until elementos.length()) {
             val e = elementos.optJSONObject(i) ?: continue

@@ -1,5 +1,7 @@
 package com.rutamoto
 
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithContent
@@ -36,14 +38,16 @@ fun Modifier.pulsable(onClick: () -> Unit): Modifier {
 }
 
 /** Desvanece el borde derecho de una fila que se desliza, para que nada se vea cortado de golpe. */
-fun Modifier.desvanecer(estado: ScrollState, color: Color): Modifier = drawWithContent {
+fun Modifier.desvanecer(estado: ScrollState): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     if (estado.value < estado.maxValue) {
         val ancho = 44.dp.toPx()
         drawRect(
-            Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color), startX = size.width - ancho, endX = size.width),
+            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - ancho, endX = size.width),
             topLeft = Offset(size.width - ancho, 0f),
-            size = Size(ancho, size.height)
+            size = Size(ancho, size.height),
+            blendMode = BlendMode.DstIn
         )
     }
 }

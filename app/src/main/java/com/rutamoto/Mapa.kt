@@ -402,11 +402,11 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val sel = i == ui.elegido
             val cat = l.categoria
             val marca = registrar(s, "cerca-${cat.id}-$i-$sel") { marcadorLugar(densidad, cat, numero = "${i + 1}", elegido = sel) }
-            punto(l.lat, l.lon, img(marca).put("i", i).put("n", l.nombre))
+            punto(l.lat, l.lon, img(marca).put("i", i).put("n", if (i < 5 || sel) l.nombre else ""))
         })
         if (ui.cercanosN != ultimoCercanos) {
             ultimoCercanos = ui.cercanosN
-            encuadrar(m, ui.cercanos.map { LatLng(it.lat, it.lon) } + listOfNotNull(ui.yo?.let { LatLng(it.lat, it.lon) }))
+            encuadrar(m, ui.cercanos.take(15).map { LatLng(it.lat, it.lon) } + listOfNotNull(ui.yo?.let { LatLng(it.lat, it.lon) }))
         }
 
         val y = ui.yo

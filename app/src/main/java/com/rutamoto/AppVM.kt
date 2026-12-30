@@ -765,17 +765,26 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(buscando = true, sugerencias = emptyList(), verCategorias = false) }
             aviso("Buscando: $nombre…", 2500)
             try {
-                val l = Net.cercanos(etiqueta, y).map {
-                    it.copy(nombre = if (it.nombre == "Lugar") nombre else it.nombre)
-                }
-                if (l.isEmpty()) {
-                    aviso("No encontré $nombre a 15 km.")
-                } else {
-                    trabajoSeguir?.cancel()
-                    _ui.update {
-                        it.copy(cercanos = l, elegido = -1, siguiendo = false, soloMapa = false, panel = Panel.Ninguno, cercanosN = it.cercanosN + 1)
+                var primera = true
+                fun mostrar(nuevos: List<Lugar>) {
+                    val l = nuevos.map { it.copy(nombre = if (it.nombre == "Lugar") nombre else it.nombre) }
+                    if (primera) {
+                        primera = false
+                        trabajoSeguir?.cancel()
+                        _ui.update {
+                            it.copy(cercanos = l, elegido = -1, siguiendo = false, soloMapa = false, panel = Panel.Ninguno, cercanosN = it.cercanosN + 1)
+                        }
+                    } else {
+                        // Si ya cerraste la lista no vuelve a salir; lo elegido se conserva.
+                        _ui.update {
+                            if (it.cercanos.isEmpty()) it
+                            else it.copy(cercanos = l, elegido = l.indexOf(it.cercanos.getOrNull(it.elegido)))
+                        }
                     }
                 }
+                val todos = Net.cercanos(etiqueta, y, ::mostrar)
+                if (todos.isEmpty()) aviso("No encontré $nombre a 15 km.")
+                else if (!Denue.activo) aviso("Falta el token del DENUE: solo salen los de OpenStreetMap.", 5000)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -815,6 +824,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun cerrarCercanos() {
+        trabajoSugerir?.cancel()
         _ui.update { it.copy(cercanos = emptyList(), elegido = -1) }
         centrar()
     }
