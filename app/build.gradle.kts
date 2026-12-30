@@ -16,6 +16,9 @@ android {
         versionName = "1.0"
         // Nombre del repositorio, para avisar cuando se publique una versión nueva.
         buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
+        // Token del DENUE (INEGI) desde el secreto DENUE_TOKEN de GitHub Actions;
+        // vacío si no existe. Ver Denue.kt y el README.
+        buildConfigField("String", "DENUE_TOKEN", "\"${System.getenv("DENUE_TOKEN") ?: ""}\"")
     }
 
     signingConfigs {

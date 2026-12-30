@@ -34,7 +34,11 @@ object Net {
         }
     }
 
-    suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) { nominatim(q, cerca, 5) }
+    suspend fun buscar(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
+        val osm = try { nominatim(q, cerca, 5) } catch (e: Exception) { emptyList() }
+        // Negocios del DENUE (INEGI) cerca de ti, junto a los de OpenStreetMap.
+        if (cerca == null) osm else Denue.unir(osm, Denue.buscar(q, cerca))
+    }
 
     /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
     suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
@@ -47,7 +51,8 @@ object Net {
                 probar("$base&limit=15$aqui&bbox=${cerca.lon - 0.6},${cerca.lat - 0.55},${cerca.lon + 0.6},${cerca.lat + 0.55}")
             }
             val lejos = async { probar("$base&limit=8$aqui&location_bias_scale=0.1") }
-            zona.await() + lejos.await()
+            val denue = async { Denue.buscar(q, cerca) }
+            Denue.unir(zona.await() + lejos.await(), denue.await())
         }
         // Photon a veces responde vacío; entonces se pregunta a Nominatim.
         if (todos.isNotEmpty()) todos else nominatim(q, cerca, 8)
@@ -97,9 +102,21 @@ object Net {
 
     /** Lugares de una categoría (gasolineras, talleres…) alrededor de ti, del más cercano al más lejano. */
     suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> = withContext(Dispatchers.IO) {
-        val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=30&osm_tag=" +
-            URLEncoder.encode(etiqueta, "UTF-8")
-        lugares(get(url)).sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
+        coroutineScope {
+            val osm = async {
+                try {
+                    val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=30&osm_tag=" +
+                        URLEncoder.encode(etiqueta, "UTF-8")
+                    lugares(get(url))
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+            // DENUE cubre 5 km con muchos más negocios registrados en México.
+            val denue = async { Denue.cercanos(etiqueta, cerca) }
+            Denue.unir(osm.await(), denue.await())
+                .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
+        }
     }
 
     private fun lugares(json: String): List<Lugar> {

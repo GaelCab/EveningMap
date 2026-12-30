@@ -29,3 +29,24 @@ Deja el repositorio en privado: incluye la llave de firma de pruebas.
 Sin tráfico en vivo, sin navegación con la pantalla apagada (la pantalla se mantiene encendida), mapas y rutas con servicios públicos gratuitos.
 
 Mapas: OpenFreeMap / OpenStreetMap (MapLibre). Satélite: Esri.
+
+## Negocios del DENUE (INEGI)
+La búsqueda y los cercanos (gasolina, taller, comida…) también consultan el
+DENUE del INEGI: millones de negocios registrados en México con dirección y
+teléfono. Los resultados de esa fuente dicen "DENUE" en el detalle.
+
+Necesita un token gratuito y personal:
+1. Entra a https://www.inegi.org.mx/servicios/api_denue.html y regístrate con tu correo.
+2. El INEGI te da tu token. No lo compartas en chats ni lo subas a un repo público.
+3. Ponlo de una de estas dos formas:
+   - Directa: pégalo en `app/src/main/java/com/rutamoto/Denue.kt`, en la constante
+     `DENUE_TOKEN` (solo si el repo es privado; si es público, cualquiera lo vería).
+   - Con secreto: en GitHub, repo > Settings > Secrets and variables > Actions >
+     New repository secret, nombre `DENUE_TOKEN`. Además hay que editar
+     `.github/workflows/build.yml` en la web de GitHub y agregar al paso "Compilar":
+     `env:` con `DENUE_TOKEN: ${{ secrets.DENUE_TOKEN }}`.
+4. Vuelve a compilar la APK. Sin token, la app funciona igual que antes, solo con
+   OpenStreetMap; DENUE se salta en silencio.
+
+Ojo: el DENUE es un directorio, no tiempo real: un negocio cerrado puede seguir
+apareciendo y no trae horarios ni reseñas. La consulta cubre 5 km alrededor de ti.
