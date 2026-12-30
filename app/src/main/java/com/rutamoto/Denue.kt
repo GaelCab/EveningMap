@@ -79,7 +79,7 @@ object Denue {
 
     // Caché en memoria por palabra+zona (celda de ~1 km): evita repetir
     // peticiones mientras escribes o te mueves poco. Máximo 40 entradas.
-    private val cache = LinkedHashMap<String, List<Lugar>>(40, 0.75f, true)
+    private val cache = LinkedHashMap<String, List<Lugar>>(120, 0.75f, true)
 
     private fun celda(p: LatLon) = "${(p.lat * 100).toInt()},${(p.lon * 100).toInt()}"
 
@@ -106,20 +106,34 @@ object Denue {
             }
             if (resultado.isNotEmpty()) synchronized(cache) {
                 cache[clave] = resultado
-                while (cache.size > 40) cache.remove(cache.keys.first())
+                while (cache.size > 120) cache.remove(cache.keys.first())
             }
             resultado
         }
 
-    /** Cercanos de una categoría de la app (gasolina, taller…) vía DENUE. */
+    /**
+     * Cercanos de una categoría vía DENUE cubriendo ~15 km: la API acepta
+     * máximo 5 km por consulta, así que se consulta una cuadrícula 3x3 de
+     * centros desplazados 6 km (centro + cardinales + diagonales) y se
+     * deduplica. Sin esto solo salían los negocios a menos de 5 km.
+     */
     suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> {
         val palabras = PALABRAS_CATEGORIA[etiqueta] ?: return emptyList()
         val tipo = TIPO_CATEGORIA[etiqueta] ?: ""
+        val pasoLat = 6000.0 / 111320.0
+        val pasoLon = 6000.0 / (111320.0 * kotlin.math.cos(Math.toRadians(cerca.lat)).coerceAtLeast(0.2))
+        val centros = (-1..1).flatMap { dy ->
+            (-1..1).map { dx -> LatLon(cerca.lat + dy * pasoLat, cerca.lon + dx * pasoLon) }
+        }
         val listas = coroutineScope {
-            palabras.map { async { buscar(it, cerca, 5000, tipo) } }.map { it.await() }
+            palabras.flatMap { palabra ->
+                centros.map { centro -> async { buscar(palabra, centro, 5000, tipo) } }
+            }.map { it.await() }
         }
         return listas.fold(emptyList<Lugar>()) { acc, l -> unir(acc, l) }
+            .filter { dist(cerca, LatLon(it.lat, it.lon)) <= 15000 }
             .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
+            .take(60)
     }
 
     private fun get(url: String): String {

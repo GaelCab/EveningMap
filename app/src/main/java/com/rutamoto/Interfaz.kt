@@ -628,12 +628,13 @@ fun TarjetaCercanos(vm: AppVM, ui: Ui) {
     val lejos = { l: Lugar -> ui.yo?.let { fmtD(dist(it, LatLon(l.lat, l.lon))) } ?: "" }
     Tarjeta {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("${ui.cercanos.size} lugares · toca un número", 18, true, modifier = Modifier.weight(1f))
+            T("${ui.cercanos.size} lugares · toca uno", 18, true, modifier = Modifier.weight(1f))
             Boton(Icons.Outlined.Close, "Cerrar lugares", { vm.cerrarCercanos() }, tam = 52.dp)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ui.cercanos.forEachIndexed { i, l ->
-                Chip("${i + 1} · ${lejos(l)}", i == ui.elegido) { vm.elegirCercano(i) }
+                val corto = if (l.nombre.length > 24) l.nombre.take(23).trimEnd() + "…" else l.nombre
+                Chip("${i + 1}. $corto · ${lejos(l)}", i == ui.elegido) { vm.elegirCercano(i) }
             }
         }
         ui.cercanos.getOrNull(ui.elegido)?.let { l ->

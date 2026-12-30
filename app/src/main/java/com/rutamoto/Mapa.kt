@@ -246,7 +246,21 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         s.addLayer(simbolos("em-l-bloqueos", "em-bloqueos", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-peligros", "em-peligros", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-miembros", "em-miembros", img, Property.ICON_ANCHOR_CENTER))
-        s.addLayer(simbolos("em-l-cercanos", "em-cercanos", img, Property.ICON_ANCHOR_BOTTOM))
+        val capaCercanos = simbolos("em-l-cercanos", "em-cercanos", img, Property.ICON_ANCHOR_BOTTOM)
+        capaCercanos.setProperties(
+            PropertyFactory.textField(Expression.get("n")),
+            PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
+            PropertyFactory.textSize(11f),
+            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+            PropertyFactory.textOffset(arrayOf(0f, 0.4f)),
+            PropertyFactory.textMaxWidth(9f),
+            PropertyFactory.textOptional(true),
+            PropertyFactory.textAllowOverlap(false),
+            PropertyFactory.textColor(if (pal.oscuro) 0xFFF1F5F9.toInt() else 0xFF1E293B.toInt()),
+            PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF0B0F17.toInt() else 0xFFFFFFFF.toInt()),
+            PropertyFactory.textHaloWidth(1.6f)
+        )
+        s.addLayer(capaCercanos)
         val yo = simbolos("em-l-yo", "em-yo", img, Property.ICON_ANCHOR_CENTER)
         yo.setProperties(
             PropertyFactory.iconRotate(Expression.get("r")),
@@ -388,7 +402,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val sel = i == ui.elegido
             val cat = l.categoria
             val marca = registrar(s, "cerca-${cat.id}-$i-$sel") { marcadorLugar(densidad, cat, numero = "${i + 1}", elegido = sel) }
-            punto(l.lat, l.lon, img(marca).put("i", i))
+            punto(l.lat, l.lon, img(marca).put("i", i).put("n", l.nombre))
         })
         if (ui.cercanosN != ultimoCercanos) {
             ultimoCercanos = ui.cercanosN

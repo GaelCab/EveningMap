@@ -100,9 +100,15 @@ object Net {
         }
     }
 
-    /** Lugares de una categoría (gasolineras, talleres…) alrededor de ti, del más cercano al más lejano. */
+    /**
+     * Lugares de una categoría (gasolineras, talleres…) a 15 km, del más
+     * cercano al más lejano. Fuentes: Overpass (OpenStreetMap, radio real),
+     * Photon y DENUE (cuadrícula). Antes solo Photon reverse + DENUE 5 km
+     * y salían unos 6; Photon reverse además devuelve vacío en zonas rurales.
+     */
     suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> = withContext(Dispatchers.IO) {
         coroutineScope {
+            val overpass = async { try { overpass(etiqueta, cerca) } catch (e: Exception) { emptyList() } }
             val osm = async {
                 try {
                     val url = "https://photon.komoot.io/reverse?lat=${cerca.lat}&lon=${cerca.lon}&radius=15&limit=30&osm_tag=" +
@@ -112,11 +118,45 @@ object Net {
                     emptyList()
                 }
             }
-            // DENUE cubre 5 km con muchos más negocios registrados en México.
             val denue = async { Denue.cercanos(etiqueta, cerca) }
-            Denue.unir(osm.await(), denue.await())
+            // DENUE primero: trae nombre comercial y dirección en México;
+            // Overpass/Photon rellenan lo que falte sin duplicar sucursales.
+            Denue.unir(Denue.unir(denue.await(), overpass.await()), osm.await())
+                .filter { dist(cerca, LatLon(it.lat, it.lon)) <= 15000 }
                 .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
+                .take(30)
         }
+    }
+
+    /** OpenStreetMap vía Overpass: todos los de la categoría en 15 km, con nombre. */
+    private fun overpass(etiqueta: String, cerca: LatLon): List<Lugar> {
+        val clave = etiqueta.substringBefore(":")
+        val valor = etiqueta.substringAfter(":", "")
+        if (valor.isBlank()) return emptyList()
+        val q = "[out:json][timeout:20];" +
+            "(node[\"$clave\"=\"$valor\"](around:15000,${cerca.lat},${cerca.lon});" +
+            "way[\"$clave\"=\"$valor\"](around:15000,${cerca.lat},${cerca.lon}););" +
+            "out center 80;"
+        val url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")
+        val elementos = JSONObject(get(url, 25000)).optJSONArray("elements") ?: return emptyList()
+        val out = ArrayList<Lugar>()
+        for (i in 0 until elementos.length()) {
+            val e = elementos.optJSONObject(i) ?: continue
+            val centro = e.optJSONObject("center")
+            val lat = if (centro != null) centro.optDouble("lat") else e.optDouble("lat")
+            val lon = if (centro != null) centro.optDouble("lon") else e.optDouble("lon")
+            if (lat == 0.0 && lon == 0.0) continue
+            val t = e.optJSONObject("tags") ?: JSONObject()
+            val nombre = t.optString("name").ifBlank { t.optString("brand") }
+                .ifBlank { t.optString("operator") }.ifBlank { "Lugar" }
+            val detalle = listOf(
+                listOf(t.optString("addr:street"), t.optString("addr:housenumber"))
+                    .filter { it.isNotBlank() }.joinToString(" "),
+                t.optString("addr:suburb"), t.optString("addr:city")
+            ).filter { it.isNotBlank() }.distinct().joinToString(", ")
+            out.add(Lugar(nombre, lat, lon, detalle, tipoOsm(clave, valor)))
+        }
+        return out
     }
 
     private fun lugares(json: String): List<Lugar> {
