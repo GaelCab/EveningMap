@@ -307,7 +307,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
         Switch(
             checked = valor,
             onCheckedChange = onCambio,
-            colors = SwitchDefaults.colors(checkedTrackColor = pal.secundario, checkedThumbColor = if (pal.oscuro) pal.sobre else Color.White)
+            colors = SwitchDefaults.colors(checkedTrackColor = pal.secundario, checkedThumbColor = Color.White)
         )
     }
 }
