@@ -1,12 +1,15 @@
 name: Compilar APK
 
+
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
 
+
 permissions:
   contents: write
+
 
 jobs:
   build:
@@ -20,10 +23,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+      - name: Llave de firma
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: echo "$SIGNING_KEYSTORE_B64" | base64 -d > app/evening.keystore
       - name: Compilar
         run: gradle :app:assembleDebug --no-daemon --stacktrace
         env:
           DENUE_TOKEN: ${{ secrets.DENUE_TOKEN }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
