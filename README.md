@@ -61,3 +61,12 @@ apareciendo y no trae horarios ni reseñas. La consulta cubre 5 km alrededor de 
 - La lógica de navegación y los flujos funcionales no se modificaron intencionalmente.
 
 Nota: el entorno de edición no dispone de Gradle/Android SDK para ejecutar una compilación APK; validar en Android Studio antes de distribuir.
+
+## Ev, asistente de voz y chat
+1. Crea una clave de Gemini en https://aistudio.google.com/apikey (el modelo usado es `gemini-4-live`; puede tener costo, revisa la facturación).
+2. Tráfico (opcional): crea una clave en https://developer.tomtom.com con acceso a Traffic API.
+3. En la app toca a Ev > Claves, pega ambas y Guarda. No van en el repositorio ni en la APK.
+4. Toca "Hablar" y concede el micrófono.
+
+Lugares: OpenStreetMap y DENUE. Accidentes: reportes de la comunidad y TomTom. La duración de las rutas no incluye tráfico en vivo.
+El micrófono se cierra al salir de la app. La clave se guarda sin cifrar en el teléfono y Android puede incluirla en su respaldo.

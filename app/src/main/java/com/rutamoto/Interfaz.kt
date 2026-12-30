@@ -196,7 +196,7 @@ fun Boton(
             .size(tam)
             .then(
                 if (fondo != null) Modifier.sombra(tam / 2, difusa = 16.dp, baja = 6.dp, fuerza = pal.fuerzaSombra).relieve(fondo, forma, pal.oscuro)
-                else Modifier.neon(pal, activo, tam / 2).vidrio(pal, forma).background(pal.solido.copy(alpha = lleno), forma)
+                else Modifier.neon(pal, activo, tam / 2).vidrio(pal, forma).background(pal.solidoBrocha(), forma, alpha = lleno)
             )
             .then(if (borde != null) Modifier.border(1.5.dp, borde, forma) else Modifier)
             .clickable(interactionSource = toque, indication = LocalIndication.current, onClickLabel = desc, onClick = onClick),
@@ -344,6 +344,7 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
                 Interfaz(vm, ui, holder, onVoz, onAcceso)
             }
             AvisosFlotantes(vm, ui, Modifier.align(Alignment.Center))
+            EvFlotante(vm, ui)
             ui.rutaComp?.let { r ->
                 Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
                     Tarjeta {
@@ -901,6 +902,7 @@ fun Riel(contenido: @Composable ColumnScope.() -> Unit) {
                 .clip(forma)
                 .background(base.fondoMorado())
                 .destellos()
+                .border(1.dp, base.canto(), forma)
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 350f))
                 .padding(7.dp),
@@ -930,7 +932,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
         ) {
             val ancho = maxWidth / 5
             val x by animateDpAsState(ancho * activa, spring(dampingRatio = 0.7f, stiffness = 320f), label = "indicador")
-            Box(Modifier.offset(x = x).width(ancho).height(64.dp).clip(RoundedCornerShape(28.dp)).background(morado.solido))
+            Box(Modifier.offset(x = x).width(ancho).height(64.dp).clip(RoundedCornerShape(28.dp)).background(morado.solidoBrocha()))
             Row(Modifier.fillMaxWidth()) {
                 Pestana(Icons.Outlined.Map, "Mapa", activa == 0, Modifier.weight(1f)) { vm.panel(Panel.Ninguno) }
                 Pestana(Icons.Outlined.MusicNote, "Música", activa == 1, Modifier.weight(1f)) { vm.panel(Panel.Musica) }

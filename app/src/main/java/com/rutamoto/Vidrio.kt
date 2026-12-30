@@ -29,18 +29,31 @@ val LocalEnMarco = staticCompositionLocalOf { false }
 val Pal.solido: Color get() = if (oscuro) Color(0xFFD1B8FF) else secundario
 val Pal.sobreSolido: Color get() = if (oscuro) Color(0xFF0B0720) else Color.White
 
-/** Fondo de tarjetas: vidrio ahumado, casi opaco para leerse con sol. */
-fun Pal.fondoTarjeta(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color(0xF225134D), 0.35f to Color(0xF5100A26), 1f to Color(0xFA05030C)
+/** Fondo de tarjetas: violeta profundo que cae a casi negro. */
+fun Pal.fondoTarjeta(): Brush = if (oscuro) Brush.linearGradient(
+    0f to Color(0xFF3B1F7A), 0.35f to Color(0xFF1D0F42), 0.75f to Color(0xFF0B0720), 1f to Color(0xFF231055)
 ) else Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F2EA)))
 
-/** Riel del menú y barra: morado arriba que se apaga hacia el negro. */
+/** Riel del menú y barra: violeta encendido arriba que se hunde en el negro. */
 fun Pal.fondoMorado(): Brush = Brush.linearGradient(
-    colors = if (oscuro) listOf(Color(0xFF6A2FC8), Color(0xFF25134D), Color(0xFF0B0720), NEGRO)
+    colors = if (oscuro) listOf(Color(0xFF9D71E8), Color(0xFF6A2FC8), Color(0xFF25134D), Color(0xFF0B0720))
     else listOf(Color(0xFF5C7F12), Color(0xFF3D570C), Color(0xFF233306), Color(0xFF141D05)),
     start = Offset.Zero,
     end = Offset(900f, 1500f)
 )
+
+/** Relleno de lo elegido: perla lila con volumen, no un color liso. */
+fun Pal.solidoBrocha(): Brush = if (oscuro) Brush.verticalGradient(
+    0f to Color(0xFFF2E9FF), 0.5f to Color(0xFFD1B8FF), 1f to Color(0xFF9D71E8)
+) else Brush.verticalGradient(listOf(solido, solido))
+
+/** Luz ambiental para fondos grandes: dos focos violetas en las orillas derechas. */
+fun Modifier.ambiente(pal: Pal): Modifier = drawBehind {
+    if (!pal.oscuro) return@drawBehind
+    fun foco(c: Offset, r: Float, color: Color) = drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), c, r), r, c)
+    foco(Offset(size.width, size.height * 0.08f), size.width * 0.95f, Color(0x806A2FC8))
+    foco(Offset(size.width * 0.85f, size.height), size.width * 0.85f, Color(0x669D71E8))
+}
 
 /** Colores para lo que va encima del riel eléctrico. */
 fun Pal.enMorado(): Pal = copy(
@@ -55,42 +68,48 @@ fun Pal.enMorado(): Pal = copy(
     alerta = Color(0xFFFFB020)
 )
 
-/** Canto de cristal: un hilo de luz arriba y un reflejo morado abajo. */
+/** Canto de cristal: brillo lila arriba y reflejo violeta abajo. */
 fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.34f),
-    0.18f to Color.White.copy(alpha = 0.09f),
-    0.80f to Color.White.copy(alpha = 0.05f),
-    1f to NEON.copy(alpha = 0.30f)
+    0f to Color(0xFFF2E9FF).copy(alpha = 0.85f),
+    0.16f to Color(0xFF9D71E8).copy(alpha = 0.45f),
+    0.55f to Color(0xFF6A2FC8).copy(alpha = 0.18f),
+    1f to Color(0xFFD1B8FF).copy(alpha = 0.70f)
 ) else Brush.verticalGradient(listOf(Color.White, secundario.copy(alpha = 0.28f)))
 
 // Las sombras son cortas a propósito: las filas deslizables recortan las grandes y se ven rectángulos.
 
-/** Vidrio ahumado con una mancha de luz morado detrás, hacia la derecha. */
+/** Domo de vidrio: luz que sube desde abajo y un reflejo curvo arriba. */
 fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
-    val cara = if (pal.oscuro) Brush.linearGradient(
-        listOf(Color(0xE625134D), Color(0xEB110A28), Color(0xF007040F))
+    val cara = if (pal.oscuro) Brush.verticalGradient(
+        0f to Color(0xFF3E2683), 0.55f to Color(0xFF1B0E3D), 1f to Color(0xFF2B1466)
     ) else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EEF1E6)))
     return this
-        .sombra(26.dp, difusa = 8.dp, baja = 3.dp, fuerza = if (pal.oscuro) 0.45f else 0.14f)
+        .sombra(26.dp, difusa = 8.dp, baja = 3.dp, fuerza = if (pal.oscuro) 0.5f else 0.14f, tinte = if (pal.oscuro) Color(0xFF6A2FC8) else Color.Black)
         .clip(forma)
         .background(cara)
         .drawBehind {
             if (pal.oscuro) {
-                val centro = Offset(size.width, size.height * 0.75f)
-                val r = size.minDimension * 1.15f
-                drawCircle(Brush.radialGradient(listOf(NEON.copy(alpha = 0.22f), Color.Transparent), centro, r), r, centro)
+                val c = Offset(size.width * 0.5f, size.height * 1.15f)
+                val r = size.maxDimension * 0.62f
+                drawCircle(Brush.radialGradient(listOf(Color(0xCC9D71E8), Color.Transparent), c, r), r, c)
+                drawOval(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), endY = size.height * 0.5f),
+                    topLeft = Offset(size.width * 0.08f, size.height * 0.04f),
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.84f, size.height * 0.42f)
+                )
             }
         }
-        .border(1.dp, pal.canto(), forma)
+        .border(1.2.dp, pal.canto(), forma)
 }
 
 /** Marco exterior: borde de vidrio grueso. */
 fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
     val forma = RoundedCornerShape(radio + grosor)
-    val velo = if (pal.oscuro) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.78f)
+    val velo = if (pal.oscuro) Color(0x339D71E8) else Color.White.copy(alpha = 0.78f)
     return this
         .sombra(radio + grosor, difusa = 24.dp, baja = 9.dp, fuerza = if (pal.oscuro) 0.6f else 0.18f)
         .background(velo, forma)
+        .ambiente(pal)
         .border(1.dp, pal.canto(), forma)
         .padding(grosor)
 }
@@ -98,21 +117,21 @@ fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
 /** Bloque interior: placa de vidrio con un resplandor morado a la derecha. */
 fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
     val forma = RoundedCornerShape(radio)
-    val fondo = if (pal.oscuro) Brush.verticalGradient(listOf(Color(0xFF1E1042), Color(0xFF0B0720)))
+    val fondo = if (pal.oscuro) Brush.verticalGradient(listOf(Color(0xFF2E1864), Color(0xFF12092C)))
     else Brush.verticalGradient(listOf(Color.White, Color(0xFFEDF0E4)))
     return this
         .sombra(radio, difusa = 10.dp, baja = 4.dp, fuerza = if (pal.oscuro) 0.4f else 0.12f)
         .clip(forma)
         .background(fondo)
         .drawBehind {
-            if (pal.oscuro) drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 1f to NEON.copy(alpha = 0.13f)))
+            if (pal.oscuro) drawRect(Brush.horizontalGradient(0f to NEON.copy(alpha = 0.16f), 0.45f to Color.Transparent, 1f to NEON.copy(alpha = 0.42f)))
         }
         .border(1.dp, pal.canto(), forma)
 }
 
 /** Resplandor neón para lo encendido. */
 fun Modifier.neon(pal: Pal, activo: Boolean, radio: Dp): Modifier =
-    if (activo && pal.oscuro) sombra(radio, difusa = 12.dp, baja = 0.dp, fuerza = 0.65f, tinte = NEON) else this
+    if (activo && pal.oscuro) sombra(radio, difusa = 14.dp, baja = 0.dp, fuerza = 0.95f, tinte = NEON) else this
 
 // Cada punto: posición a lo ancho (de 0 a 1), altura en dp, radio en dp y opacidad.
 private val DESTELLOS = listOf(
