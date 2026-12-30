@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 private fun Modifier.cristal(activo: Boolean, radio: Int, toque: MutableInteractionSource): Modifier {
     val pal = LocalPal.current
     val presionado by toque.collectIsPressedAsState()
-    val escala by animateFloatAsState(if (presionado) 0.95f else 1f, spring(Spring.DampingRatioNoBouncy), label = "pulsado")
+    val escala by animateFloatAsState(if (presionado) 0.95f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f), label = "pulsado")
     val lleno by animateFloatAsState(if (activo) 1f else 0f, tween(220), label = "lleno")
     val forma = RoundedCornerShape(radio.dp)
     return this
@@ -109,7 +109,7 @@ fun <V> Selector(opciones: List<Pair<String, V>>, elegido: V, onElegir: (V) -> U
     val indice = opciones.indexOfFirst { it.second == elegido }
     BoxWithConstraints(Modifier.fillMaxWidth().vidrio(pal, forma).padding(4.dp)) {
         val ancho = maxWidth / opciones.size
-        val x by animateDpAsState(ancho * indice.coerceAtLeast(0), spring(dampingRatio = 0.75f, stiffness = 350f), label = "marca")
+        val x by animateDpAsState(ancho * indice.coerceAtLeast(0), spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 280f), label = "marca")
         if (indice >= 0) Box(Modifier.offset(x = x).width(ancho).height(46.dp).clip(RoundedCornerShape(24.dp)).background(pal.solido))
         Row(Modifier.fillMaxWidth()) {
             opciones.forEachIndexed { i, (nombre, valor) ->

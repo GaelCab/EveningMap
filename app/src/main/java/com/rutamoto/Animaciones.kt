@@ -29,7 +29,7 @@ fun Modifier.pulsable(onClick: () -> Unit): Modifier {
     val presionado by toque.collectIsPressedAsState()
     val escala by animateFloatAsState(
         if (presionado) 0.96f else 1f,
-        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
         label = "hundir"
     )
     return this

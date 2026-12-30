@@ -53,10 +53,10 @@ val Display = FontFamily(Font(R.font.inter_display, FontWeight.Normal))
 
 /** Modo oscuro (el principal): azul eléctrico profundo con relieve de vidrio. */
 val PalOscura = Pal(
-    bg = Color(0xFF050916),
-    vidrio = Color(0xFF0A1024),
-    panel = Color(0xFF0B1228),
-    chip = Color(0xFF121F3E),
+    bg = Color(0xFF030817),
+    vidrio = Color(0xFF07142F),
+    panel = Color(0xFF08152F),
+    chip = Color(0xFF102653),
     primario = Color(0xFFB4F000),
     acento = Color(0xFFE2E8F0),
     sobre = Color(0xFF050916),
@@ -64,8 +64,8 @@ val PalOscura = Pal(
     ruta = Color(0xFFB4F000),
     ruta2 = Color(0xFF244A9A),
     oscuro = true,
-    luz = Color(0xFF286BFF),
-    linea = Color(0x664A75FF),
+    luz = Color(0xFF247BFF),
+    linea = Color(0x99528BFF),
     secundario = Color(0xFFA78BFA),
     tenue = Color(0xFF9AAED5),
     alerta = Color(0xFFFFB020)
@@ -73,21 +73,21 @@ val PalOscura = Pal(
 
 /** Modo claro: hielo azulado y lavanda, con contraste alto y vidrio luminoso. */
 val PalClara = Pal(
-    bg = Color(0xFFF1F0FA),
-    vidrio = Color(0xFFFCFBFF),
-    panel = Color(0xFFF9F8FF),
-    chip = Color(0xFFE8E5F5),
+    bg = Color(0xFFF2F6FF),
+    vidrio = Color(0xFFFFFFFF),
+    panel = Color(0xFFFAFCFF),
+    chip = Color(0xFFE4ECFF),
     primario = Color(0xFFB4F000),
-    acento = Color(0xFF24213B),
-    sobre = Color(0xFF17132B),
-    texto = Color(0xFF17152A),
+    acento = Color(0xFF17264A),
+    sobre = Color(0xFF101B38),
+    texto = Color(0xFF101A33),
     ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFFB8B1D1),
+    ruta2 = Color(0xFFB5C7EE),
     oscuro = false,
     luz = Color(0xFF286BFF),
-    linea = Color(0x55765BCB),
-    secundario = Color(0xFF7655D9),
-    tenue = Color(0xFF69647E),
+    linea = Color(0x66769CEB),
+    secundario = Color(0xFF5B58D6),
+    tenue = Color(0xFF657391),
     alerta = Color(0xFFB86E00)
 )
 

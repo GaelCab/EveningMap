@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 
 // Sistema de superficies: cristal ahumado, bisel doble y luz ambiental azul/violeta.
 private val NEGRO_AZUL = Color(0xFF050916)
-private val AZUL_ELECTRICO = Color(0xFF286BFF)
-private val VIOLETA_LUZ = Color(0xFF9B72FF)
+private val AZUL_ELECTRICO = Color(0xFF176BFF)
+private val VIOLETA_LUZ = Color(0xFF9B68FF)
 
 /** Verdadero cuando el panel va dentro del marco del menú, que ya le pone fondo y borde. */
 val LocalEnMarco = staticCompositionLocalOf { false }
@@ -32,10 +32,10 @@ val Pal.sobreSolido: Color get() = if (oscuro) NEGRO_AZUL else Color.White
 
 /** Fondo de tarjetas: cristal negro con un reflejo frío en el borde superior. */
 fun Pal.fondoTarjeta(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color(0xFF17213A),
-    0.12f to Color(0xFF101A32),
-    0.58f to Color(0xFF0A1123),
-    1f to Color(0xFF070C19)
+    0f to Color(0xFF142B58),
+    0.12f to Color(0xFF10234A),
+    0.58f to Color(0xFF091832),
+    1f to Color(0xFF060D20)
 ) else Brush.verticalGradient(
     0f to Color(0xFFFFFFFF),
     0.48f to Color(0xFFF8F7FF),
@@ -79,10 +79,10 @@ fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
 /** Cara de vidrio con volumen, sombra ambiental y un reflejo diagonal. */
 fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
     val cara = if (pal.oscuro) Brush.linearGradient(
-        0f to Color(0xFF35466B).copy(alpha = 0.40f),
-        0.28f to Color(0xFF17233D).copy(alpha = 0.82f),
-        0.72f to Color(0xFF090F20).copy(alpha = 0.94f),
-        1f to Color(0xFF172044).copy(alpha = 0.88f),
+        0f to Color(0xFF263B67).copy(alpha = 0.72f),
+        0.18f to Color(0xFF172B50).copy(alpha = 0.94f),
+        0.62f to Color(0xFF0B1832).copy(alpha = 0.97f),
+        1f to Color(0xFF101D3B).copy(alpha = 0.96f),
         start = Offset.Zero,
         end = Offset(900f, 1100f)
     ) else Brush.linearGradient(
@@ -97,9 +97,9 @@ fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
         .drawBehind {
             if (pal.oscuro) {
                 // Reflejos laterales como una pieza de vidrio grueso.
-                drawCircle(Brush.radialGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.24f), Color.Transparent), Offset(0f, size.height * 0.22f), size.maxDimension * 0.9f), radius = size.maxDimension * 0.9f, center = Offset(0f, size.height * 0.22f))
-                drawCircle(Brush.radialGradient(listOf(VIOLETA_LUZ.copy(alpha = 0.16f), Color.Transparent), Offset(size.width, size.height), size.maxDimension * 0.72f), radius = size.maxDimension * 0.72f, center = Offset(size.width, size.height))
-                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent)), size = size.copy(height = size.height * 0.24f))
+                drawCircle(Brush.radialGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.22f), Color.Transparent), Offset(0f, size.height * 0.22f), size.maxDimension * 0.78f), radius = size.maxDimension * 0.78f, center = Offset(0f, size.height * 0.22f))
+                drawCircle(Brush.radialGradient(listOf(VIOLETA_LUZ.copy(alpha = 0.17f), Color.Transparent), Offset(size.width, size.height), size.maxDimension * 0.62f), radius = size.maxDimension * 0.62f, center = Offset(size.width, size.height))
+                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent, Color.Transparent)), size = size.copy(height = size.height * 0.20f))
             } else {
                 drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), Color.Transparent)), size = size.copy(height = size.height * 0.26f))
             }
@@ -127,10 +127,10 @@ fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
 fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
     val forma = RoundedCornerShape(radio)
     val fondo = if (pal.oscuro) Brush.verticalGradient(
-        0f to Color(0xFF1B2948),
-        0.16f to Color(0xFF111D37),
-        0.65f to Color(0xFF0A1225),
-        1f to Color(0xFF080D1B)
+        0f to Color(0xFF263B68),
+        0.16f to Color(0xFF192D55),
+        0.65f to Color(0xFF0D1B36),
+        1f to Color(0xFF091329)
     ) else Brush.verticalGradient(
         0f to Color.White,
         0.55f to Color(0xFFF6F4FF),
@@ -142,7 +142,7 @@ fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
         .background(fondo)
         .drawBehind {
             if (pal.oscuro) {
-                drawRect(Brush.horizontalGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.10f), Color.Transparent, VIOLETA_LUZ.copy(alpha = 0.10f))))
+                drawRect(Brush.horizontalGradient(listOf(AZUL_ELECTRICO.copy(alpha = 0.16f), Color.Transparent, VIOLETA_LUZ.copy(alpha = 0.14f))))
                 drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent, Color.Transparent)), size = size.copy(height = size.height * 0.22f))
             }
         }

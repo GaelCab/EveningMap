@@ -119,8 +119,12 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
             targetState = ui.panel,
             transitionSpec = {
                 val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                (slideInHorizontally(tween(320)) { it * dir } + fadeIn(tween(320)) + scaleIn(tween(320), initialScale = 0.9f)) togetherWith
-                    (slideOutHorizontally(tween(260)) { -it * dir / 3 } + fadeOut(tween(180)) + scaleOut(tween(260), targetScale = 0.9f))
+                (slideInHorizontally(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it * dir / 10 } +
+                    fadeIn(tween(300, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
+                    scaleIn(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
+                    (slideOutHorizontally(tween(260, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { -it * dir / 14 } +
+                    fadeOut(tween(190)) +
+                    scaleOut(tween(260, easing = androidx.compose.animation.core.FastOutLinearInEasing), targetScale = 0.99f))
             },
             label = "paneles"
         ) { actual ->

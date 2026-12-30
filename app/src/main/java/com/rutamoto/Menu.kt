@@ -1,7 +1,13 @@
 package com.rutamoto
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -43,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
@@ -93,7 +100,11 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
     val morado = LocalPal.current
     val alto = 52.dp
     val hueco = 12.dp
-    val ancho by animateDpAsState(if (abierto) 156.dp else 74.dp, spring(dampingRatio = 0.8f, stiffness = 350f), label = "riel")
+    val ancho by animateDpAsState(
+        if (abierto) 164.dp else 76.dp,
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 260f),
+        label = "riel"
+    )
     val activa = seccionDe(ui.panel)
     val secciones = listOf(
         Triple("Mapa", Icons.Outlined.Map, Panel.Ninguno),
@@ -132,27 +143,62 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
         }
         Spacer(Modifier.height(6.dp))
         Box {
-            val y by animateDpAsState((alto + hueco) * activa, spring(dampingRatio = 0.75f, stiffness = 320f), label = "elegida")
+            val y by animateDpAsState(
+                (alto + hueco) * activa,
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 230f),
+                label = "elegida"
+            )
             Box(Modifier.offset(y = y).padding(start = 11.dp).fillMaxWidth().height(alto).unido(base.panel))
             Column(verticalArrangement = Arrangement.spacedBy(hueco)) {
                 secciones.forEachIndexed { i, (nombre, icono, destino) ->
                     val elegida = i == activa
-                    val letra by animateColorAsState(if (elegida) base.texto else Color.White, tween(250), label = "letra")
-                    val tinta by animateColorAsState(if (elegida) base.secundario else Color.White, tween(250), label = "tinta")
+                    val letra by animateColorAsState(if (elegida) base.texto else Color.White.copy(alpha = 0.78f), tween(320), label = "letra")
+                    val tinta by animateColorAsState(if (elegida) base.secundario else Color.White.copy(alpha = 0.72f), tween(320), label = "tinta")
                     val forma = RoundedCornerShape(26.dp)
                     Row(
                         Modifier
                             .padding(horizontal = 11.dp)
                             .fillMaxWidth()
                             .height(alto)
-                            .then(if (elegida) Modifier.clip(forma) else Modifier.vidrio(morado, forma))
+                            .then(
+                                if (elegida) Modifier
+                                    .vidrio(morado, forma)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xFF1C6CFF).copy(alpha = 0.48f),
+                                                Color(0xFF5140C9).copy(alpha = 0.28f),
+                                                Color(0xFF152A55).copy(alpha = 0.20f)
+                                            )
+                                        ), forma
+                                    )
+                                    .border(1.dp, Color(0xFF83B5FF).copy(alpha = 0.72f), forma)
+                                else Modifier.vidrio(morado, forma)
+                            )
                             .clickable(onClickLabel = nombre) { vm.panel(destino) },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(alto), contentAlignment = Alignment.Center) {
+                            if (elegida) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.CenterStart)
+                                        .padding(start = 1.dp)
+                                        .width(3.dp)
+                                        .height(26.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF8EDBFF))
+                                )
+                            }
                             Icon(icono, contentDescription = nombre, tint = tinta, modifier = Modifier.size(26.dp))
                         }
-                        if (abierto) T(nombre, 14, true, letra, maxLines = 1)
+                        AnimatedVisibility(
+                            visible = abierto,
+                            enter = fadeIn(tween(220, delayMillis = 35)) + expandHorizontally(tween(260), expandFrom = Alignment.Start),
+                            exit = shrinkHorizontally(tween(180), shrinkTowards = Alignment.Start) + fadeOut(tween(140))
+                        ) {
+                            T(nombre, 14, true, letra, maxLines = 1)
+                        }
                     }
                 }
             }
