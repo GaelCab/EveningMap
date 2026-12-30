@@ -50,3 +50,14 @@ Necesita un token gratuito y personal:
 
 Ojo: el DENUE es un directorio, no tiempo real: un negocio cerrado puede seguir
 apareciendo y no trae horarios ni reseñas. La consulta cubre 5 km alrededor de ti.
+
+
+## Rediseño visual — Glass 3D / Electric Blue
+
+- Se reemplazó la paleta nocturna azul marino por negro azulado con iluminación azul eléctrico y violeta.
+- El modo claro usa porcelana fría, lavanda y tinta oscura.
+- Se reforzaron los modificadores compartidos `vidrio`, `funda` y `bloque` con biseles, reflejos y sombras ambientales para extender el acabado a paneles, tarjetas, chips y controles existentes.
+- Se actualizaron los colores base del mapa nocturno y el contorno de ruta para mantener coherencia con la nueva paleta.
+- La lógica de navegación y los flujos funcionales no se modificaron intencionalmente.
+
+Nota: el entorno de edición no dispone de Gradle/Android SDK para ejecutar una compilación APK; validar en Android Studio antes de distribuir.
