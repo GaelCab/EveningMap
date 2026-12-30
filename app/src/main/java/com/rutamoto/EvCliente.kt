@@ -101,7 +101,10 @@ class EvCliente(private val vm: AppVM) {
             .put(funcion("terminar_navegacion", "Detiene la guía. Solo si el usuario lo pide."))
             .put(funcion("trafico_y_accidentes", "Incidentes de tráfico y reportes de peligro a menos de 15 km."))
         val instrucciones = "Eres Ev, asistente de un motociclista dentro de Evening Map. Habla en español de México, natural y muy breve. " +
-            "Usa las herramientas para cualquier dato de lugares, rutas o tráfico; nunca los inventes. Si una falla o falta, dilo."
+            "Usa las herramientas para cualquier dato de lugares, rutas o tráfico; nunca los inventes. Si una falla o falta, dilo." +
+            vm.ui.value.nombre.filter { it.isLetterOrDigit() || it == ' ' }.trim().let {
+                if (it.isBlank()) "" else " El usuario se llama $it; háblale por su nombre de vez en cuando."
+            }
         return JSONObject().put("setup", JSONObject()
             .put("model", MODELO)
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))

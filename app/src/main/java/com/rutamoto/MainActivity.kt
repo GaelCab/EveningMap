@@ -80,6 +80,11 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
+    override fun onStop() {
+        super.onStop()
+        Cuenta.autoRespaldo(this)
+    }
+
     override fun onResume() {
         super.onResume()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) vm.iniciarUbicacion()

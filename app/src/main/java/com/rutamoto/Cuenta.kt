@@ -20,7 +20,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -57,7 +59,41 @@ object Cuenta {
         FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
     }
 
-    fun salir() = FirebaseAuth.getInstance().signOut()
+    fun salir(ctx: Context) {
+        pausar(ctx)
+        FirebaseAuth.getInstance().signOut()
+    }
+
+    /** Deja de sincronizar solo hasta que se vuelva a entrar o respaldar. */
+    fun pausar(ctx: Context) { prefs(ctx).edit().remove("sincUid").remove("sincT").apply() }
+
+    /** Al entrar: primero baja lo de la nube, luego sube la mezcla y activa lo automático. */
+    suspend fun sincronizar(ctx: Context): String {
+        restaurar(ctx)
+        val p = prefs(ctx)
+        if (p.getString("nombre", "").isNullOrBlank()) {
+            FirebaseAuth.getInstance().currentUser?.displayName?.trim()?.substringBefore(" ")
+                ?.takeIf { it.isNotBlank() }?.let { p.edit().putString("nombre", it).apply() }
+        }
+        respaldar(ctx)
+        return "Cuenta sincronizada."
+    }
+
+    private val fondo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Respaldo silencioso al salir de la app. Solo si ya se sincronizó esta cuenta. */
+    fun autoRespaldo(ctx: Context) {
+        if (!CuentaConfig.lista) return
+        val app = ctx.applicationContext
+        fondo.launch {
+            runCatching {
+                preparar(app)
+                val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@runCatching
+                val p = prefs(app)
+                if (p.getString("sincUid", null) == uid) respaldar(app, p.getLong("sincT", 0L))
+            }
+        }
+    }
 
     private fun doc() = FirebaseFirestore.getInstance().collection("users")
         .document(checkNotNull(FirebaseAuth.getInstance().currentUser).uid)
@@ -66,23 +102,26 @@ object Cuenta {
     private fun carpeta(ctx: Context) = File(ctx.filesDir, "recorridos").apply { mkdirs() }
 
     /** La nube queda como este teléfono. Los recorridos se suman; no se borra ninguno. */
-    suspend fun respaldar(ctx: Context): String = withContext(Dispatchers.IO) {
+    suspend fun respaldar(ctx: Context, desde: Long = 0L): String = withContext(Dispatchers.IO) {
+        val inicio = System.currentTimeMillis()
         val p = prefs(ctx)
         val vacio = LISTAS.all { (p.getString(it, "[]") ?: "[]") == "[]" }
         if (vacio && doc().get(Source.SERVER).await().exists()) return@withContext "Este teléfono está vacío. Usa Restaurar para no borrar tu respaldo."
         val datos = HashMap<String, Any>()
         LISTAS.forEach { datos[it] = p.getString(it, "[]") ?: "[]" }
         NUMEROS.forEach { if (p.contains(it)) datos[it] = p.getFloat(it, 0f).toDouble() }
+        p.getString("nombre", "")?.takeIf { it.isNotBlank() }?.let { datos["nombre"] = it }
         doc().set(datos).await()
         var grandes = 0
         var n = 0
-        carpeta(ctx).listFiles().orEmpty().forEach {
+        carpeta(ctx).listFiles().orEmpty().filter { it.lastModified() >= desde }.forEach {
             if (it.length() > 900_000) grandes++
             else {
                 doc().collection("recorridos").document(it.name).set(mapOf("json" to it.readText())).await()
                 n++
             }
         }
+        p.edit().putString("sincUid", FirebaseAuth.getInstance().currentUser?.uid).putLong("sincT", inicio).apply()
         "Respaldo listo: $n recorridos" + if (grandes > 0) " ($grandes muy largos no cupieron)." else "."
     }
 
@@ -101,6 +140,7 @@ object Cuenta {
             e.putString(clave, JSONArray(junto.values.toList()).toString())
         }
         NUMEROS.forEach { k -> if (!p.contains(k)) nube.getDouble(k)?.let { e.putFloat(k, it.toFloat()) } }
+        if (p.getString("nombre", "").isNullOrBlank()) nube.getString("nombre")?.let { e.putString("nombre", it) }
         e.apply()
         var n = 0
         doc().collection("recorridos").get(Source.SERVER).await().documents.forEach { d ->
@@ -144,15 +184,19 @@ fun SeccionCuenta(vm: AppVM) {
         }
     }
     if (correo == null) {
-        Chip("Entrar con Google", true) { hacer { Cuenta.entrar(ctx); "Sesión iniciada." } }
+        T("Crea tu cuenta para guardar recorridos, lugares y tu nombre.", 14)
+        Chip("Registrarme / entrar con Google", true) { hacer { Cuenta.entrar(ctx); Cuenta.sincronizar(ctx).also { vm.recargar() } } }
     } else {
         T(correo ?: "", 15, true)
+        var apodo by remember(vm.ui.collectAsState().value.nombre) { mutableStateOf(vm.ui.value.nombre) }
+        OutlinedTextField(apodo, { apodo = it }, Modifier.fillMaxWidth(), singleLine = true, label = { T("¿Cómo quieres que te llame Ev?", 13) })
+        Chip("Guardar nombre", false) { vm.setNombre(apodo) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Respaldar", true) { hacer { Cuenta.respaldar(ctx) } }
             Chip("Restaurar", false) { hacer { Cuenta.restaurar(ctx).also { vm.recargar() } } }
-            Chip("Cerrar sesión", false) { Cuenta.salir(); correo = null; mensaje = "" }
+            Chip("Cerrar sesión", false) { Cuenta.salir(ctx); correo = null; mensaje = "" }
             Chip(if (confirmar) "Confirmar borrado" else "Borrar de la nube", confirmar) {
-                if (confirmar) hacer { Cuenta.borrarNube(); "Datos de la nube borrados." }
+                if (confirmar) hacer { Cuenta.borrarNube(); Cuenta.pausar(ctx); "Datos de la nube borrados." }
                 confirmar = !confirmar
             }
         }

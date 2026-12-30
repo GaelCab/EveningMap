@@ -1373,8 +1373,20 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Vuelve a leer lo guardado, después de restaurar desde la cuenta. */
+    /** Nombre con el que te saludan la app y Ev. */
+    fun setNombre(nombre: String) {
+        val n = nombre.trim().take(30)
+        if (n.isBlank()) return
+        // En una rodada hay que volver a anunciarse con el nombre nuevo.
+        if (_ui.value.grupo.isNotBlank()) guardarGrupo(n, _ui.value.grupo)
+        else {
+            prefs.nombre = n
+            _ui.update { it.copy(nombre = n) }
+        }
+    }
+
     fun recargar() {
-        _ui.update { it.copy(favoritos = prefs.favoritos, rutasGuardadas = prefs.rutasGuardadas, rendimiento = prefs.rendimiento, tanque = prefs.tanque) }
+        _ui.update { it.copy(nombre = prefs.nombre, favoritos = prefs.favoritos, rutasGuardadas = prefs.rutasGuardadas, rendimiento = prefs.rendimiento, tanque = prefs.tanque) }
         viewModelScope.launch {
             val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Historial.leer(app) }
             _ui.update { it.copy(recorridos = l) }

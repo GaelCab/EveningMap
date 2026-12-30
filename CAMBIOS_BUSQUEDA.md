@@ -14,3 +14,9 @@ No se modificaron las claves, credenciales ni la configuración de cuenta del pr
 - Las sugerencias juntan Photon y el geocodificador del teléfono.
 - Se descartan resultados a más de 150 km si hay suficientes coincidencias en la región.
 - Con el teclado abierto (vertical) se ocultan los controles inferiores (posible causa de la mancha negra; sin verificar en dispositivo).
+
+## Cuenta
+
+- Al entrar con Google se sincroniza; después respalda solo al salir de la app.
+- El nombre se puede editar en Ajustes > Cuenta, se respalda y Ev lo usa.
+- Falta llenar CuentaConfig.kt (ver README).
