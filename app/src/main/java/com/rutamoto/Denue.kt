@@ -161,9 +161,16 @@ object Denue {
         }
     }
 
-    /** Parseo defensivo: si viene HTML de error u otra cosa, lista vacía. */
+    /**
+     * Parseo defensivo: si viene HTML de error u otra cosa, lista vacía.
+     * Ojo: la API del INEGI devuelve el JSON entre comillas (doble
+     * codificado, empieza con " y no con [), así que primero se desenvuelve.
+     */
     private fun parsear(cuerpo: String, tipo: String): List<Lugar> {
-        val texto = cuerpo.trim()
+        var texto = cuerpo.trim()
+        if (texto.startsWith("\"")) {
+            texto = try { JSONArray("[$texto]").optString(0).trim() } catch (e: Exception) { return emptyList() }
+        }
         if (!texto.startsWith("[")) return emptyList()
         val a = try { JSONArray(texto) } catch (e: Exception) { return emptyList() }
         val out = ArrayList<Lugar>()
