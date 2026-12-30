@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.animation.slideOutVertically
@@ -49,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -332,11 +332,14 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
 
     RutaTheme(pal) {
         Box(Modifier.fillMaxSize().background(pal.bg)) {
-            // Con un menú, aviso o búsqueda encima, el mapa se desenfoca (Android 12 o más nuevo).
+            // No aplicar blur al AndroidView de MapLibre: en algunos dispositivos
+            // produce una superficie negra circular al abrir el teclado.
             val tapado = ui.panel != Panel.Ninguno || ui.rutaComp != null || ui.resumen != null || ui.cuentaChoque >= 0 ||
                 (!ui.navegando && ui.sugerencias.isNotEmpty())
-            val desenfoque by animateDpAsState(if (tapado) 24.dp else 0.dp, tween(350), label = "desenfoque")
-            MapaView(holder, ui, pal, Modifier.fillMaxSize().then(if (desenfoque > 0.dp) Modifier.blur(desenfoque) else Modifier))
+            MapaView(holder, ui, pal, Modifier.fillMaxSize())
+            if (tapado) {
+                Box(Modifier.fillMaxSize().background(pal.bg.copy(alpha = 0.10f)))
+            }
             // Toda la interfaz va reducida (el mapa no); el modo guantes la agranda un poco.
             val densidad = LocalDensity.current
             val chica = Density(densidad.density * (if (ui.guantes) 0.9f else 0.76f), minOf(densidad.fontScale, 1f))
@@ -384,6 +387,8 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            // Respeta el teclado en pantalla y evita que el contenido quede debajo de él.
+            .imePadding()
             // Arriba se deja un poco más para no pegarse a la barra de estado.
             .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

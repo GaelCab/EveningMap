@@ -692,13 +692,24 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(buscando = true) }
             try {
                 coroutineScope {
+                    val posicion = _ui.value.yo
                     val tipo = async { delTipo(t) }
-                    val red = Net.sugerir(t, _ui.value.yo).ifEmpty { Net.delTelefono(app, t, _ui.value.yo) }
-                    // Se muestran en cuanto llegan, sin esperar la búsqueda por categoría.
+                    // El geocodificador del teléfono se consulta en paralelo: si Photon
+                    // no responde, no hay que empezar a buscar una segunda vez.
+                    val telefono = async { Net.delTelefono(app, t, posicion) }
+                    val online = Net.sugerir(t, posicion)
+                    val red = if (online.isNotEmpty()) {
+                        telefono.cancel()
+                        online
+                    } else {
+                        telefono.await()
+                    }
+                    // Mostrar primero las coincidencias de texto; la categoría cercana
+                    // puede terminar después y completar la lista.
                     _ui.update { it.copy(sugerencias = ordenar(t, red, emptyList())) }
                     val cerca = tipo.await()
                     _ui.update { it.copy(sugerencias = ordenar(t, red, cerca), buscando = false) }
-                    if (_ui.value.sugerencias.isEmpty()) aviso("Sin sugerencias. Revisa tu internet o escribe más.")
+                    if (_ui.value.sugerencias.isEmpty()) aviso("No encontré coincidencias. Prueba con el nombre o la dirección.")
                 }
             } catch (e: CancellationException) {
                 throw e
