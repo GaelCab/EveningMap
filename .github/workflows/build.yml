@@ -23,7 +23,7 @@ jobs:
       - name: Compilar
         run: gradle :app:assembleDebug --no-daemon --stacktrace
         env:
-        DENUE_TOKEN: ${{ secrets.DENUE_TOKEN }}
+          DENUE_TOKEN: ${{ secrets.DENUE_TOKEN }}
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
