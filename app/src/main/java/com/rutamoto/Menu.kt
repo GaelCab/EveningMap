@@ -11,7 +11,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -150,12 +149,11 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 230f),
                 label = "elegida"
             )
-            Box(Modifier.offset(y = y).padding(start = 11.dp).fillMaxWidth().height(alto).unido(base.panel))
             Column(verticalArrangement = Arrangement.spacedBy(hueco)) {
                 secciones.forEachIndexed { i, (nombre, icono, destino) ->
                     val elegida = i == activa
-                    val letra by animateColorAsState(if (elegida) base.texto else Color.White.copy(alpha = 0.78f), tween(320), label = "letra")
-                    val tinta by animateColorAsState(if (elegida) base.secundario else Color.White.copy(alpha = 0.72f), tween(320), label = "tinta")
+                    val letra by animateColorAsState(if (elegida) Color.White else Color.White.copy(alpha = 0.78f), tween(320), label = "letra")
+                    val tinta by animateColorAsState(if (elegida) Color.White else Color.White.copy(alpha = 0.72f), tween(320), label = "tinta")
                     val forma = RoundedCornerShape(26.dp)
                     Row(
                         Modifier
@@ -164,8 +162,9 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                             .height(alto)
                             .then(
                                 if (elegida) Modifier
-                                    .vidrio(morado, forma)
-                                    .border(1.dp, base.secundario.copy(alpha = 0.7f), forma)
+                                    .neon(base, true, 26.dp)
+                                    .clip(forma)
+                                    .background(base.solidoBrocha())
                                 else Modifier.vidrio(morado, forma)
                             )
                             .clickable(onClickLabel = nombre) { vm.panel(destino) },
@@ -180,7 +179,7 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                                         .width(3.dp)
                                         .height(26.dp)
                                         .clip(CircleShape)
-                                        .background(base.secundario)
+                                        .background(Color.White)
                                 )
                             }
                             Icon(icono, contentDescription = nombre, tint = tinta, modifier = Modifier.size(26.dp))

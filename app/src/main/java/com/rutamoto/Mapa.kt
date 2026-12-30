@@ -161,19 +161,19 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
     /** Mapa nocturno: azul eléctrico profundo, manzanas azuladas y calles luminosas discretas. */
     private fun oscurecer(s: Style) {
-        val fondo = 0xFF000000.toInt()
-        val manzana = 0xFF0B0720.toInt()
+        val fondo = 0xFF0E0C12.toInt()
+        val manzana = 0xFF15121D.toInt()
         s.layers.forEach { capa ->
             val id = capa.id
             when {
                 capa is BackgroundLayer -> capa.setProperties(PropertyFactory.backgroundColor(fondo))
                 capa is FillLayer -> capa.setProperties(
-                    PropertyFactory.fillColor(if (id.contains("water")) 0xFF150B36.toInt() else manzana)
+                    PropertyFactory.fillColor(if (id.contains("water")) 0xFF191330.toInt() else manzana)
                 )
                 capa is FillExtrusionLayer -> capa.setProperties(PropertyFactory.fillExtrusionColor(manzana))
                 capa is LineLayer && (id.contains("road") || id.contains("highway") || id.contains("bridge") || id.contains("tunnel")) -> {
                     val grande = listOf("motorway", "trunk", "primary", "secondary", "major").any { id.contains(it) }
-                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF4A3882.toInt() else 0xFF25134D.toInt()
+                    val color = if (id.contains("casing")) fondo else if (grande) 0xFF53467A.toInt() else 0xFF2B2540.toInt()
                     capa.setProperties(PropertyFactory.lineColor(color))
                 }
                 capa is SymbolLayer -> capa.setProperties(
@@ -190,7 +190,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             edificios.sourceLayer = "building"
             edificios.minZoom = 15f
             edificios.setProperties(
-                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF140B2E.toInt() else 0xFFE2E8F0.toInt()),
+                PropertyFactory.fillExtrusionColor(if (pal.oscuro) 0xFF1C1828.toInt() else 0xFFE2E8F0.toInt()),
                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
@@ -230,7 +230,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
         s.addLayer(linea("em-alterna", "em-rutas", pal.ruta2.toArgb(), 6f).withFilter(alterna))
-        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), 16f).withFilter(principal))
+        s.addLayer(linea("em-borde", "em-rutas", if (pal.oscuro) 0xFF0E0C12.toInt() else 0xFFFFFFFF.toInt(), 16f).withFilter(principal))
         s.addLayer(linea("em-principal", "em-rutas", pal.ruta.toArgb(), 11f).withFilter(principal))
         s.addLayer(linea("em-tramo", "em-tramos", 0xFFE53935.toInt(), 9f))
         s.addLayer(CircleLayer("em-pulso", "em-yo"))
@@ -257,7 +257,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             PropertyFactory.textOptional(true),
             PropertyFactory.textAllowOverlap(false),
             PropertyFactory.textColor(if (pal.oscuro) 0xFFF1F5F9.toInt() else 0xFF1E293B.toInt()),
-            PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()),
+            PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF0E0C12.toInt() else 0xFFFFFFFF.toInt()),
             PropertyFactory.textHaloWidth(1.6f)
         )
         s.addLayer(capaCercanos)
@@ -296,7 +296,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
                 // Si el nombre no cabe, se queda al menos el ícono.
                 PropertyFactory.textOptional(true),
                 PropertyFactory.textColor(if (pal.oscuro) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()),
-                PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()),
+                PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF0E0C12.toInt() else 0xFFFFFFFF.toInt()),
                 PropertyFactory.textHaloWidth(1.4f)
             )
             s.addLayer(capa)

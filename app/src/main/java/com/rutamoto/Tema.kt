@@ -53,21 +53,21 @@ val Display = FontFamily(Font(R.font.inter_display, FontWeight.Normal))
 
 /** Modo oscuro (el principal): azul eléctrico profundo con relieve de vidrio. */
 val PalOscura = Pal(
-    bg = Color(0xFF000000),
-    vidrio = Color(0xFF0B0720),
-    panel = Color(0xFF07040F),
-    chip = Color(0xFF25134D),
-    primario = Color(0xFF9D71E8),
+    bg = Color(0xFF0E0C12),
+    vidrio = Color(0xFF1A1724),
+    panel = Color(0xFF121016),
+    chip = Color(0xFF252131),
+    primario = Color(0xFF8B5CF6),
     acento = Color(0xFFE2E8F0),
-    sobre = Color(0xFF0B0720),
-    texto = Color(0xFFF2E9FF),
-    ruta = Color(0xFFD1B8FF),
-    ruta2 = Color(0xFF25134D),
+    sobre = Color(0xFFFFFFFF),
+    texto = Color(0xFFF4F2F8),
+    ruta = Color(0xFFC4A7FF),
+    ruta2 = Color(0xFF2E2940),
     oscuro = true,
-    luz = Color(0xFF9D71E8),
+    luz = Color(0xFF8B5CF6),
     linea = Color(0x33FFFFFF),
-    secundario = Color(0xFF9D71E8),
-    tenue = Color(0xFFB3A6D1),
+    secundario = Color(0xFF9B6BFF),
+    tenue = Color(0xFFA29DB0),
     alerta = Color(0xFFFFB020)
 )
 

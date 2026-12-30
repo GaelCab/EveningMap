@@ -73,7 +73,7 @@ fun Chip(texto: String, activo: Boolean, icono: ImageVector? = null, onClick: ()
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.sobreSolido else pal.tenue, modifier = Modifier.size(20.dp))
+            if (icono != null) Icon(icono, contentDescription = null, tint = if (activo) pal.sobreSolido else pal.secundario, modifier = Modifier.size(20.dp))
             T(texto, 15, true, if (activo) pal.sobreSolido else pal.texto)
         }
     }
@@ -97,7 +97,9 @@ fun Mosaico(texto: String, icono: ImageVector, activo: Boolean, modifier: Modifi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icono, contentDescription = null, tint = if (activo) pal.sobreSolido else pal.acento, modifier = Modifier.size(34.dp))
+        Box(Modifier.neon(pal, true, 22.dp).size(44.dp).background(pal.solidoBrocha(), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icono, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
         T(texto, 13, true, if (activo) pal.sobreSolido else pal.texto, maxLines = 1)
     }
 }
