@@ -51,41 +51,41 @@ val Letra = FontFamily(
 /** Para títulos grandes: Inter de exhibición, muy gruesa. */
 val Display = FontFamily(Font(R.font.inter_display, FontWeight.Normal))
 
-/** Modo oscuro (el principal): azul noche con relieve. */
+/** Modo oscuro (el principal): azul eléctrico profundo con relieve de vidrio. */
 val PalOscura = Pal(
-    bg = Color(0xFF0B0F17),
-    vidrio = Color(0xFF131A26),
-    panel = Color(0xFF131A26),
-    chip = Color(0xFF1A2333),
+    bg = Color(0xFF06143A),
+    vidrio = Color(0xFF0A1D4A),
+    panel = Color(0xFF0A1B40),
+    chip = Color(0xFF102B61),
     primario = Color(0xFFB4F000),
     acento = Color(0xFFE2E8F0),
-    sobre = Color(0xFF0B0F17),
+    sobre = Color(0xFF06143A),
     texto = Color(0xFFF8FAFC),
     ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFF475569),
+    ruta2 = Color(0xFF31558F),
     oscuro = true,
-    linea = Color(0x12FFFFFF),
+    linea = Color(0x263D78FF),
     secundario = Color(0xFFA78BFA),
-    tenue = Color(0xFF94A3B8),
+    tenue = Color(0xFF9DB7E8),
     alerta = Color(0xFFFFB020)
 )
 
-/** Modo claro: blanco y pizarra, con la misma jerarquía. */
+/** Modo claro: hielo azulado y lavanda, con contraste alto y vidrio luminoso. */
 val PalClara = Pal(
-    bg = Color(0xFFF1F5F9),
-    vidrio = Color(0xFFFFFFFF),
-    panel = Color(0xFFFFFFFF),
-    chip = Color(0xFFE2E8F0),
+    bg = Color(0xFFEAF1FF),
+    vidrio = Color(0xFFF8FAFF),
+    panel = Color(0xFFF5F8FF),
+    chip = Color(0xFFDCE6FA),
     primario = Color(0xFFB4F000),
-    acento = Color(0xFF1E293B),
-    sobre = Color(0xFF0B0F17),
-    texto = Color(0xFF0B0F17),
+    acento = Color(0xFF14264B),
+    sobre = Color(0xFF071735),
+    texto = Color(0xFF101D38),
     ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFF94A3B8),
+    ruta2 = Color(0xFF9AAED0),
     oscuro = false,
-    linea = Color(0x1A0B0F17),
-    secundario = Color(0xFF6D43C0),
-    tenue = Color(0xFF475569),
+    linea = Color(0x333B5B91),
+    secundario = Color(0xFF7654D6),
+    tenue = Color(0xFF52627E),
     alerta = Color(0xFFB86E00)
 )
 

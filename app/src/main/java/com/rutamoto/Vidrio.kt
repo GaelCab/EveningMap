@@ -18,32 +18,33 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Acabado de vidrio: degradados morados, canto con brillo y lo elegido en sólido.
+// Acabado de vidrio: reflejos azul eléctrico y violeta, cantos luminosos y volumen sutil.
 
-private val NEGRO_NOCHE = Color(0xFF0B0F17)
+private val AZUL_PROFUNDO = Color(0xFF06143A)
 
 /** Verdadero cuando el panel va dentro del marco del menú, que ya le pone fondo y borde. */
 val LocalEnMarco = staticCompositionLocalOf { false }
 
 /** Lo elegido va en sólido: blanco de noche y morado de día. */
 val Pal.solido: Color get() = if (oscuro) Color(0xFFF8FAFC) else secundario
-val Pal.sobreSolido: Color get() = if (oscuro) NEGRO_NOCHE else Color.White
+val Pal.sobreSolido: Color get() = if (oscuro) AZUL_PROFUNDO else Color.White
 
-/** Fondo de las tarjetas: morado arriba que se apaga hacia abajo. */
+/** Fondo de tarjetas: halo azul-violeta que se integra en el cristal. */
 fun Pal.fondoTarjeta(): Brush = Brush.verticalGradient(
-    0f to lerp(panel, secundario, if (oscuro) 0.28f else 0.12f),
+    0f to lerp(panel, if (oscuro) Color(0xFF245BFF) else secundario, if (oscuro) 0.22f else 0.10f),
     0.6f to panel,
     1f to if (oscuro) lerp(panel, bg, 0.65f) else panel
 )
 
 /** El morado fuerte de la paleta (el del modo claro). */
-private val MORADO_FUERTE = Color(0xFF6D43C0)
+private val AZUL_ELECTRICO = Color(0xFF174BCE)
 
-/** Fondo del menú: morado intenso que cae a casi negro. */
+/** Fondo del menú: azul eléctrico intenso que cae a azul profundo. */
 fun Pal.fondoMorado(): Brush = Brush.verticalGradient(
-    0f to MORADO_FUERTE,
-    0.55f to lerp(MORADO_FUERTE, NEGRO_NOCHE, if (oscuro) 0.55f else 0.35f),
-    1f to if (oscuro) NEGRO_NOCHE else lerp(MORADO_FUERTE, NEGRO_NOCHE, 0.75f)
+    // El riel conserva fondo oscuro también en modo claro para que sus iconos blancos mantengan contraste.
+    0f to if (oscuro) AZUL_ELECTRICO else Color(0xFF315FE6),
+    0.55f to if (oscuro) Color(0xFF103A9B) else Color(0xFF2447A8),
+    1f to AZUL_PROFUNDO
 )
 
 /** Colores para lo que va encima del morado: letra blanca y vidrio claro, de día y de noche. */
@@ -53,15 +54,15 @@ fun Pal.enMorado(): Pal = copy(
     acento = Color.White,
     tenue = Color.White.copy(alpha = 0.75f),
     chip = Color.White.copy(alpha = 0.14f),
-    secundario = Color(0xFFA78BFA),
+    secundario = Color(0xFFB49AFF),
     alerta = Color(0xFFFFB020)
 )
 
 /** Canto de vidrio: brilla arriba, casi se pierde en medio y vuelve un poco abajo. */
 fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.30f),
-    0.4f to Color.White.copy(alpha = 0.07f),
-    1f to Color.White.copy(alpha = 0.13f)
+    0f to Color(0xFFB8D1FF).copy(alpha = 0.34f),
+    0.4f to Color.White.copy(alpha = 0.08f),
+    1f to Color(0xFF7DA7FF).copy(alpha = 0.18f)
 ) else Brush.verticalGradient(
     0f to Color.White,
     0.4f to secundario.copy(alpha = 0.14f),
@@ -70,7 +71,7 @@ fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
 
 /** Cara translúcida para botones, chips y campos. */
 fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
-    val cara = if (pal.oscuro) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.07f)))
+    val cara = if (pal.oscuro) Brush.verticalGradient(listOf(Color(0xFF8DB8FF).copy(alpha = 0.17f), Color.White.copy(alpha = 0.06f), Color(0xFF315BBD).copy(alpha = 0.08f)))
     else Brush.verticalGradient(listOf(Color.White, lerp(Color.White, pal.secundario, 0.10f)))
     return clip(forma).background(cara).border(1.dp, pal.canto(), forma)
 }
@@ -86,7 +87,7 @@ fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
 fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
     val forma = RoundedCornerShape(radio)
     return clip(forma)
-        .background(Brush.verticalGradient(listOf(lerp(pal.bg, pal.secundario, if (pal.oscuro) 0.17f else 0.07f), pal.bg)))
+        .background(Brush.verticalGradient(listOf(lerp(pal.bg, if (pal.oscuro) Color(0xFF245BFF) else pal.secundario, if (pal.oscuro) 0.15f else 0.08f), pal.bg)))
         .border(1.dp, pal.canto(), forma)
 }
 
