@@ -315,6 +315,7 @@ fun RutaMotoApp(vm: AppVM, onVoz: () -> Unit, onAcceso: () -> Unit) {
             ui.cercanos.isNotEmpty() -> vm.cerrarCercanos()
             ui.panel == Panel.Apps -> vm.panel(Panel.Ajustes)
             ui.panel == Panel.AppsMusica -> vm.panel(Panel.Musica)
+            ui.panel == Panel.Historial && ui.recorridoAbierto != 0L -> vm.verRecorrido(0L)
             ui.panel != Panel.Ninguno -> vm.panel(Panel.Ninguno)
             ui.soloMapa -> vm.soloMapa(false)
             ui.sugerencias.isNotEmpty() -> vm.sugerir("")
@@ -561,7 +562,7 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
                 ui.sugerencias.forEachIndexed { i, l ->
                     key(l.nombre, l.lat, l.lon) {
                         val lejos = ui.yo?.let { fmtD(dist(it, LatLon(l.lat, l.lon))) + " · " } ?: ""
-                        Box(Modifier.aparecer(i * 55)) { FilaLugar(l.nombre, lejos + l.detalle) { vm.elegirDestino(l) } }
+                        Box(Modifier.aparecer(i * 55)) { FilaLugar(l.nombre, lejos + l.detalle, l.categoria) { vm.elegirDestino(l) } }
                     }
                 }
             }
@@ -570,7 +571,7 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
         if (d != null) {
             val esFav = ui.favoritos.any { Math.abs(it.lat - d.lat) < 1e-5 && Math.abs(it.lon - d.lon) < 1e-5 }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Place, contentDescription = null, tint = pal.tenue)
+                SelloCategoria(d.categoria, 38.dp)
                 T(d.nombre, 20, true, modifier = Modifier.weight(1f), maxLines = 1)
                 Boton(if (esFav) Icons.Outlined.Star else Icons.Outlined.StarBorder, "Favorito", { vm.toggleFavorito() }, tam = 52.dp, activo = esFav)
                 Boton(Icons.Outlined.Close, "Quitar destino", { vm.limpiar() }, tam = 52.dp)
@@ -584,16 +585,14 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
 }
 
 @Composable
-fun FilaLugar(titulo: String, detalle: String, onClick: () -> Unit) {
+fun FilaLugar(titulo: String, detalle: String, categoria: Categoria = Categoria.OTRO, onClick: () -> Unit) {
     val pal = LocalPal.current
     Row(
         Modifier.aparecer(40).fillMaxWidth().pulsable(onClick).padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(pal.chip), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Place, contentDescription = null, tint = pal.tenue)
-        }
+        SelloCategoria(categoria, 44.dp)
         Column(Modifier.weight(1f)) {
             T(titulo, 18, true, maxLines = 1)
             if (detalle.isNotEmpty()) T(detalle, 14, false, pal.tenue, maxLines = 1)
@@ -608,7 +607,7 @@ fun Categorias(vm: AppVM, ui: Ui) {
     Row(Modifier.fillMaxWidth().desvanecer(desliz, pal.panel).horizontalScroll(desliz), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!ui.navegando && ui.destino == null) {
             ui.favoritos.filter { it.nombre == "Casa" || it.nombre == "Trabajo" }.forEach { f ->
-                Chip(f.nombre, true) { vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon)) }
+                Chip(f.nombre, true) { vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon, tipo = f.tipo)) }
             }
         }
         Chip("Gasolina", false, Icons.Outlined.LocalGasStation) { vm.buscarCercanos("amenity:fuel", "Gasolinera") }
@@ -638,7 +637,10 @@ fun TarjetaCercanos(vm: AppVM, ui: Ui) {
             }
         }
         ui.cercanos.getOrNull(ui.elegido)?.let { l ->
-            T(l.nombre, 24, true, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SelloCategoria(l.categoria, 38.dp)
+                T(l.nombre, 24, true, modifier = Modifier.weight(1f), maxLines = 2)
+            }
             T(lejos(l) + " · " + l.detalle, 15, false, pal.texto.copy(alpha = 0.75f), maxLines = 2)
             Chip(if (ui.destino == null) "Ir aquí" else "Añadir como parada", true) { vm.agregarCercano() }
         }
@@ -651,9 +653,9 @@ fun AlertaPeligro(vm: AppVM, ui: Ui, p: Peligro) {
     val pal = LocalPal.current
     val minutos = ((System.currentTimeMillis() - p.t) / 60000).coerceAtLeast(0)
     val hace = if (minutos < 60) "hace $minutos min" else "hace ${minutos / 60} h"
-    Tarjeta(Modifier.border(2.dp, pal.alerta, RoundedCornerShape(22.dp))) {
+    Tarjeta(Modifier.border(2.dp, colorDeTipo(p.tipo), RoundedCornerShape(22.dp))) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(iconoDeTipo(p.tipo), contentDescription = null, tint = pal.alerta, modifier = Modifier.size(44.dp))
+            Icon(iconoDeTipo(p.tipo), contentDescription = null, tint = colorDeTipo(p.tipo), modifier = Modifier.size(44.dp))
             Column(Modifier.weight(1f)) {
                 T(p.tipo, 22, true, maxLines = 1)
                 T(
@@ -877,7 +879,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
     val forma = RoundedCornerShape(22.dp)
     val activa = when (ui.panel) {
         Panel.Musica, Panel.AppsMusica -> 1
-        Panel.Moto, Panel.Grupo, Panel.Peligros, Panel.Seguridad -> 2
+        Panel.Moto, Panel.Grupo, Panel.Peligros, Panel.Seguridad, Panel.Historial -> 2
         Panel.Favoritos -> 3
         Panel.Ajustes, Panel.Apps -> 4
         else -> 0
@@ -972,6 +974,7 @@ fun BarraViaje(ui: Ui) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        (if (hayParada) ui.paradas.first() else ui.destino)?.let { SelloCategoria(it.categoria, 38.dp) }
         Column(Modifier.weight(1f)) {
             T(if (hayParada) "Siguiente parada" else "Destino", 12, false, pal.tenue)
             T(nombre, 18, true, maxLines = 1)

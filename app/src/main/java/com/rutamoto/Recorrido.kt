@@ -5,61 +5,112 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Resumen(val km: Double, val segTotal: Long, val segMov: Long, val velMax: Float, val pts: List<LatLon>) {
-    val velMedia get() = if (segMov > 0) km / (segMov / 3600.0) else 0.0
-}
+/** Los recorridos se guardan en el teléfono, uno por archivo. */
+object Historial {
+    private fun carpeta(ctx: Context) = File(ctx.filesDir, "recorridos").apply { mkdirs() }
+    private fun borrador(ctx: Context) = File(ctx.filesDir, "recorrido_en_curso.json")
 
-/** Graba el recorrido mientras navegas o vas en rodada. */
-class Grabadora {
-    private val pts = ArrayList<LatLon>()
-    private var metros = 0.0
-    private var inicio = 0L
-    private var movidoMs = 0L
-    private var ultimoT = 0L
-    private var velMax = 0f
+    @Synchronized
+    fun leer(ctx: Context): List<Recorrido> =
+        carpeta(ctx).listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+            .mapNotNull { leerArchivo(it) }
+            .sortedByDescending { it.inicio }
 
-    fun agregar(p: LatLon, velKmh: Float) {
-        val t = System.currentTimeMillis()
-        if (inicio == 0L) inicio = t
-        val antes = pts.lastOrNull()
-        if (antes == null) pts.add(p)
-        // Parado, el GPS "baila": solo se cuenta en movimiento.
-        else if (velKmh >= 3f) {
-            val d = dist(antes, p)
-            if (d >= 8) {
-                if (d < 500) {
-                    metros += d
-                    movidoMs += (t - ultimoT).coerceIn(0, 10_000)
-                }
-                pts.add(p)
-                ultimoT = t
-            }
-        }
-        if (antes == null || velKmh < 3f) ultimoT = t
-        if (velKmh > velMax && velKmh < 300) velMax = velKmh
+    @Synchronized
+    fun guardar(ctx: Context, r: Recorrido) {
+        escribir(File(carpeta(ctx), "${r.inicio}.json"), r)
+        // Con los últimos 100 sobra.
+        carpeta(ctx).listFiles()?.sortedByDescending { it.name }?.drop(100)?.forEach { it.delete() }
     }
 
-    /** Cierra la grabación; devuelve null si casi no hubo recorrido. */
-    fun terminar(): Resumen? {
-        val r = if (metros >= 300) Resumen(metros / 1000, (System.currentTimeMillis() - inicio) / 1000, movidoMs / 1000, velMax, pts.toList()) else null
-        pts.clear()
-        metros = 0.0
-        inicio = 0L
-        movidoMs = 0L
-        velMax = 0f
-        return r
+    @Synchronized
+    fun borrar(ctx: Context, inicio: Long) {
+        File(carpeta(ctx), "$inicio.json").delete()
+    }
+
+    /** Copia del recorrido en curso, por si Android cierra la app a medio camino. */
+    @Synchronized
+    fun guardarBorrador(ctx: Context, r: Recorrido) = escribir(borrador(ctx), r)
+
+    @Synchronized
+    fun borrarBorrador(ctx: Context) {
+        borrador(ctx).delete()
+    }
+
+    @Synchronized
+    fun recuperar(ctx: Context) {
+        val r = leerArchivo(borrador(ctx))
+        if (r != null && !File(carpeta(ctx), "${r.inicio}.json").exists()) guardar(ctx, r)
+        borrador(ctx).delete()
+    }
+
+    private fun leerArchivo(f: File): Recorrido? = try {
+        if (f.exists()) deJson(JSONObject(f.readText())) else null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun escribir(f: File, r: Recorrido) {
+        try {
+            val temporal = File(f.path + ".tmp")
+            temporal.writeText(aJson(r).toString())
+            temporal.renameTo(f)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun linea(pts: List<LatLon>): JSONArray {
+        val a = JSONArray()
+        pts.forEach { a.put(it.lat); a.put(it.lon) }
+        return a
+    }
+
+    private fun linea(a: JSONArray) = (0 until a.length() / 2).map { LatLon(a.getDouble(it * 2), a.getDouble(it * 2 + 1)) }
+
+    private fun aJson(r: Recorrido): JSONObject {
+        val altos = JSONArray()
+        r.altos.forEach {
+            altos.put(JSONObject().put("lat", it.lat).put("lon", it.lon).put("desde", it.desde).put("seg", it.seg).put("n", it.nombre))
+        }
+        val lentos = JSONArray()
+        r.lentos.forEach {
+            lentos.put(JSONObject().put("pts", linea(it.pts)).put("vel", it.velKmh.toDouble()).put("seg", it.seg).put("det", it.detenidos).put("n", it.nombre))
+        }
+        return JSONObject().put("inicio", r.inicio).put("fin", r.fin).put("km", r.km).put("mov", r.segMov)
+            .put("max", r.velMax.toDouble()).put("pts", linea(r.pts)).put("altos", altos).put("lentos", lentos).put("destino", r.destino)
+    }
+
+    private fun deJson(o: JSONObject): Recorrido {
+        val a = o.getJSONArray("altos")
+        val l = o.getJSONArray("lentos")
+        return Recorrido(
+            o.getLong("inicio"), o.getLong("fin"), o.getDouble("km"), o.getLong("mov"), o.getDouble("max").toFloat(),
+            linea(o.getJSONArray("pts")),
+            (0 until a.length()).map {
+                val x = a.getJSONObject(it)
+                Alto(x.getDouble("lat"), x.getDouble("lon"), x.getLong("desde"), x.getLong("seg"), x.optString("n"))
+            },
+            (0 until l.length()).map {
+                val x = l.getJSONObject(it)
+                Lento(linea(x.getJSONArray("pts")), x.getDouble("vel").toFloat(), x.getLong("seg"), x.optInt("det"), x.optString("n"))
+            },
+            o.optString("destino")
+        )
     }
 }
 
 /** Guarda el recorrido como archivo GPX en Descargas (Android 10 o más nuevo). */
-fun guardarGpx(ctx: Context, r: Resumen): Boolean {
+fun guardarGpx(ctx: Context, r: Recorrido): Boolean {
     if (Build.VERSION.SDK_INT < 29) return false
     return try {
-        val nombre = "EveningMap " + SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date()) + ".gpx"
+        val nombre = "EveningMap " + SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date(r.inicio)) + ".gpx"
         val datos = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nombre)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/gpx+xml")

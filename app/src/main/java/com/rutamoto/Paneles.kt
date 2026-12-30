@@ -1,7 +1,9 @@
 package com.rutamoto
 
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.LocalPolice
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Water
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -134,6 +136,7 @@ fun PanelActivo(vm: AppVM, ui: Ui, onAcceso: () -> Unit, modifier: Modifier) {
             Panel.Icono -> PanelIcono(vm, ui)
             Panel.Grupo -> PanelGrupo(vm, ui)
             Panel.Peligros -> PanelPeligros(vm, ui)
+            Panel.Historial -> PanelHistorial(vm, ui)
             Panel.Seguridad -> PanelSeguridad(vm, ui)
             Panel.Ninguno -> {}
         }
@@ -243,6 +246,7 @@ fun abrirApp(ctx: android.content.Context, pkg: String) {
 
 @Composable
 fun PanelFavoritos(vm: AppVM, ui: Ui) {
+    var editando by remember { mutableStateOf(-1) }
     PanelContenedor("Favoritos", vm) {
         if (ui.favoritos.isEmpty()) {
             T("Aún no tienes favoritos. Elige un destino y toca la estrella.", 18)
@@ -250,17 +254,35 @@ fun PanelFavoritos(vm: AppVM, ui: Ui) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(ui.favoritos.size) { i ->
                     val f = ui.favoritos[i]
-                    Row(Modifier.aparecer(i * 60), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            FilaLugar(f.nombre, "") {
-                                vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon))
-                                vm.panel(Panel.Ninguno)
+                    if (editando == i) {
+                        Renombrar(f.nombre, { vm.renombrarFavorito(i, it); editando = -1 }) { editando = -1 }
+                    } else {
+                        Row(Modifier.aparecer(i * 60), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                FilaLugar(f.nombre, "", categoriaDe(f.nombre, f.tipo)) {
+                                    vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon, tipo = f.tipo))
+                                    vm.panel(Panel.Ninguno)
+                                }
                             }
+                            Boton(Icons.Outlined.Edit, "Cambiar nombre", { editando = i }, tam = 52.dp)
+                            Boton(Icons.Outlined.Close, "Quitar", { editando = -1; vm.quitarFavorito(i) }, tam = 52.dp)
                         }
-                        Boton(Icons.Outlined.Close, "Quitar", { vm.quitarFavorito(i) }, tam = 52.dp)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Campo para cambiar el nombre de algo guardado. */
+@Composable
+fun Renombrar(actual: String, onGuardar: (String) -> Unit, onCancelar: () -> Unit) {
+    var texto by remember(actual) { mutableStateOf(actual) }
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Campo(texto, "Nombre", { texto = it.take(40) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Guardar", true) { onGuardar(texto) }
+            Chip("Cancelar", false) { onCancelar() }
         }
     }
 }
@@ -314,6 +336,7 @@ fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
                 Chip("Ícono del marcador", false) { vm.panel(Panel.Icono) }
                 Chip("Rodada", false) { vm.panel(Panel.Grupo) }
                 Chip("Seguridad", false) { vm.panel(Panel.Seguridad) }
+                Chip("Recorridos", false) { vm.verRecorrido(0L) }
             }
             Seccion("Avisos de otras apps")
             if (!ui.accesoAvisos) {
@@ -451,6 +474,7 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
     var nombre by remember(ui.nombre) { mutableStateOf(ui.nombre) }
     var codigo by remember { mutableStateOf("") }
     val portapapeles = LocalClipboardManager.current
+    var rutaEditando by remember { mutableStateOf(-1) }
     PanelContenedor("Rodada", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ui.grupo.isBlank()) {
@@ -505,6 +529,7 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
             ui.paradas.forEachIndexed { i, l ->
                 Row(Modifier.aparecer(i * 60).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     T((i + 1).toString(), 20, true, pal.acento)
+                    SelloCategoria(l.categoria, 36.dp)
                     Box(Modifier.weight(1f)) { T(l.nombre, 18, true, maxLines = 1) }
                     if (i > 0) Boton(Icons.Outlined.KeyboardArrowUp, "Subir parada", { vm.subirParada(i) }, tam = 52.dp)
                     Boton(Icons.Outlined.Delete, "Quitar parada", { vm.quitarParada(i) }, tam = 52.dp)
@@ -513,12 +538,17 @@ fun PanelGrupo(vm: AppVM, ui: Ui) {
             if (ui.paradas.isNotEmpty() || ui.destino != null) Chip("Guardar esta ruta", false) { vm.guardarRuta() }
             if (ui.rutasGuardadas.isNotEmpty()) Seccion("Rutas guardadas")
             ui.rutasGuardadas.forEachIndexed { i, r ->
-                Row(Modifier.aparecer(i * 50).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f).clickable { vm.cargarRuta(i) }.padding(vertical = 8.dp)) {
-                        T(r.nombre, 18, true, maxLines = 1)
-                        T("${r.paradas.size} parada(s) · toca para cargar", 14, false, pal.texto.copy(alpha = 0.7f))
+                if (rutaEditando == i) {
+                    Renombrar(r.nombre, { vm.renombrarRuta(i, it); rutaEditando = -1 }) { rutaEditando = -1 }
+                } else {
+                    Row(Modifier.aparecer(i * 50).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f).clickable { vm.cargarRuta(i) }.padding(vertical = 8.dp)) {
+                            T(r.nombre, 18, true, maxLines = 1)
+                            T("${r.paradas.size} parada(s) · toca para cargar", 14, false, pal.texto.copy(alpha = 0.7f))
+                        }
+                        Boton(Icons.Outlined.Edit, "Cambiar nombre", { rutaEditando = i }, tam = 52.dp)
+                        Boton(Icons.Outlined.Delete, "Borrar ruta", { rutaEditando = -1; vm.borrarRuta(i) }, tam = 52.dp)
                     }
-                    Boton(Icons.Outlined.Delete, "Borrar ruta", { vm.borrarRuta(i) }, tam = 52.dp)
                 }
             }
             if (ui.rodadaOn && ui.paradas.isEmpty()) T("Cierra este panel y busca el primer lugar.", 16, false, pal.texto.copy(alpha = 0.75f))
@@ -542,8 +572,15 @@ fun Seccion(titulo: String) {
     T(titulo.uppercase(), 13, true, pal.acento, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp))
 }
 
+/** La policía va en azul para no confundirla con un peligro del camino. */
+const val AZUL_POLICIA = 0xFF2F8CFF
+
+@Composable
+fun colorDeTipo(tipo: String): Color = if (tipo == "Policía") Color(AZUL_POLICIA) else LocalPal.current.alerta
+
 /** Ícono de cada tipo de peligro. */
 fun iconoDeTipo(tipo: String): ImageVector = when (tipo) {
+    "Policía" -> Icons.Outlined.LocalPolice
     "Accidente" -> Icons.Outlined.CarCrash
     "Obra" -> Icons.Outlined.Construction
     "Gravilla o aceite" -> Icons.Outlined.WaterDrop
@@ -556,7 +593,7 @@ fun iconoDeTipo(tipo: String): ImageVector = when (tipo) {
 @Composable
 fun PanelPeligros(vm: AppVM, ui: Ui) {
     val pal = LocalPal.current
-    PanelContenedor("Reportar peligro aquí", vm) {
+    PanelContenedor("Reportar aquí", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TIPOS_PELIGRO.forEach { t ->
                 Row(
@@ -571,13 +608,13 @@ fun PanelPeligros(vm: AppVM, ui: Ui) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(pal.alerta.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                        Icon(iconoDeTipo(t), contentDescription = null, tint = pal.alerta)
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(colorDeTipo(t).copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        Icon(iconoDeTipo(t), contentDescription = null, tint = colorDeTipo(t))
                     }
                     T(t, 20, true)
                 }
             }
-            T("El reporte queda donde estás y avisa a quien se acerque. Dura de 3 horas a 3 días según el tipo.", 13, false, pal.texto.copy(alpha = 0.65f))
+            T("El reporte queda donde estás y avisa a quien se acerque. Dura de 2 horas a 3 días según el tipo.", 13, false, pal.texto.copy(alpha = 0.65f))
         }
     }
 }

@@ -11,8 +11,8 @@ data class RutaActiva(val destino: Lugar, val paradas: List<Lugar>, val ruta: Ru
 object Guardado {
     private fun archivo(ctx: Context) = File(ctx.filesDir, "ruta_activa.json")
 
-    private fun lugar(l: Lugar) = JSONObject().put("n", l.nombre).put("lat", l.lat).put("lon", l.lon)
-    private fun lugar(o: JSONObject) = Lugar(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"))
+    private fun lugar(l: Lugar) = JSONObject().put("n", l.nombre).put("lat", l.lat).put("lon", l.lon).put("t", l.tipo)
+    private fun lugar(o: JSONObject) = Lugar(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"), tipo = o.optString("t"))
 
     fun guardar(ctx: Context, a: RutaActiva) {
         try {

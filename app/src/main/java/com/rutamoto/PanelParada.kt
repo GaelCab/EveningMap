@@ -76,7 +76,10 @@ fun PanelParada(vm: AppVM, ui: Ui) {
                     }
                 }
             )
-            ui.sugerencias.forEach { l -> FilaLugar(l.nombre, l.detalle) { vm.agregarParada(l) } }
+            ui.sugerencias.forEach { l ->
+                val lejos = ui.yo?.let { fmtD(dist(it, LatLon(l.lat, l.lon))) + " · " } ?: ""
+                FilaLugar(l.nombre, lejos + l.detalle, l.categoria) { vm.agregarParada(l) }
+            }
         }
     }
 }

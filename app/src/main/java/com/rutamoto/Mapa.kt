@@ -46,6 +46,23 @@ private const val SATELITE = """{"version":8,"sources":{"s":{"type":"raster","ti
 "n":{"type":"raster","tileSize":256,"maxzoom":19,"tiles":["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]}},
 "layers":[{"id":"s","type":"raster","source":"s"},{"id":"n","type":"raster","source":"n"}]}"""
 
+/** Qué lugares del mapa se muestran: categoría, campo del mosaico y sus valores. Los últimos tienen prioridad. */
+private val POIS = listOf(
+    Triple(Categoria.ESCUELA, "class", listOf("school", "college")),
+    Triple(Categoria.PARQUE, "class", listOf("park")),
+    Triple(Categoria.ESTACIONAMIENTO, "class", listOf("parking")),
+    Triple(Categoria.BANCO, "subclass", listOf("bank", "atm")),
+    Triple(Categoria.HOTEL, "class", listOf("lodging")),
+    Triple(Categoria.BAR, "class", listOf("bar", "beer")),
+    Triple(Categoria.TIENDA, "subclass", listOf("convenience", "supermarket", "bakery", "greengrocer", "mall")),
+    Triple(Categoria.FARMACIA, "subclass", listOf("pharmacy", "chemist")),
+    Triple(Categoria.CAFE, "class", listOf("cafe", "ice_cream")),
+    Triple(Categoria.COMIDA, "class", listOf("restaurant", "fast_food")),
+    Triple(Categoria.TALLER, "subclass", listOf("car_repair", "motorcycle", "motorcycle_repair", "tyres", "car_parts")),
+    Triple(Categoria.HOSPITAL, "subclass", listOf("hospital", "clinic")),
+    Triple(Categoria.GASOLINA, "class", listOf("fuel"))
+)
+
 /** Mapa vectorial (MapLibre) con edificios en 3D, vista inclinada al navegar y capas propias. */
 class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     val mapa: MapView
@@ -199,7 +216,7 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
             val nombres = s.layers.firstOrNull { it is SymbolLayer }?.id
             if (nombres != null) s.addLayerBelow(tierra, nombres) else s.addLayer(tierra)
         }
-        s.addImage("pin", drawable(R.drawable.ic_pin))
+        ponerLugares(s, pal)
         s.addImage("bloqueo", drawable(R.drawable.ic_bloqueo))
         listOf("em-rutas", "em-tramos", "em-bloqueos", "em-paradas", "em-peligros", "em-miembros", "em-cercanos", "em-yo").forEach {
             s.addSource(GeoJsonSource(it))
@@ -229,13 +246,47 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         s.addLayer(simbolos("em-l-bloqueos", "em-bloqueos", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-peligros", "em-peligros", img, Property.ICON_ANCHOR_CENTER))
         s.addLayer(simbolos("em-l-miembros", "em-miembros", img, Property.ICON_ANCHOR_CENTER))
-        s.addLayer(simbolos("em-l-cercanos", "em-cercanos", img, Property.ICON_ANCHOR_CENTER))
+        s.addLayer(simbolos("em-l-cercanos", "em-cercanos", img, Property.ICON_ANCHOR_BOTTOM))
         val yo = simbolos("em-l-yo", "em-yo", img, Property.ICON_ANCHOR_CENTER)
         yo.setProperties(
             PropertyFactory.iconRotate(Expression.get("r")),
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP)
         )
         s.addLayer(yo)
+    }
+
+    /** Comida, cafés, gasolineras y demás lugares, con ícono propio de día y de noche. */
+    private fun ponerLugares(s: Style, pal: Pal) {
+        if (s.getSource("openmaptiles") == null) return
+        // Se ocultan los del estilo base para que no salgan dos veces.
+        s.layers.forEach {
+            if (it is SymbolLayer && it.sourceLayer == "poi") it.setProperties(PropertyFactory.visibility(Property.NONE))
+        }
+        val densidad = ctx.resources.displayMetrics.density
+        POIS.forEach { (cat, campo, valores) ->
+            s.addImage("poi-${cat.id}", marcadorPoi(densidad, cat))
+            val capa = SymbolLayer("em-poi-${cat.id}", "openmaptiles")
+            capa.sourceLayer = "poi"
+            capa.minZoom = 13.5f
+            capa.setFilter(
+                Expression.any(*valores.map { Expression.eq(Expression.get(campo), Expression.literal(it)) }.toTypedArray())
+            )
+            capa.setProperties(
+                PropertyFactory.iconImage("poi-${cat.id}"),
+                PropertyFactory.textField(Expression.get("name")),
+                PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
+                PropertyFactory.textSize(11f),
+                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+                PropertyFactory.textOffset(arrayOf(0f, 1.2f)),
+                PropertyFactory.textMaxWidth(8f),
+                // Si el nombre no cabe, se queda al menos el ícono.
+                PropertyFactory.textOptional(true),
+                PropertyFactory.textColor(if (pal.oscuro) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()),
+                PropertyFactory.textHaloColor(if (pal.oscuro) 0xFF0B0F17.toInt() else 0xFFFFFFFF.toInt()),
+                PropertyFactory.textHaloWidth(1.4f)
+            )
+            s.addLayer(capa)
+        }
     }
 
     // ---------- GeoJSON ----------
@@ -261,6 +312,12 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
     }
 
     private fun img(nombre: String) = JSONObject().put("img", nombre)
+
+    /** Dibuja el marcador solo la primera vez que el estilo lo necesita. */
+    private fun registrar(s: Style, nombre: String, crear: () -> Bitmap): String {
+        if (s.getImage(nombre) == null) s.addImage(nombre, crear())
+        return nombre
+    }
 
     private fun pintarRutas(s: Style, ui: Ui, avance: Float) {
         poner(s, "em-rutas", ui.rutas.mapIndexedNotNull { i, r ->
@@ -301,13 +358,23 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         ui.tramoA?.let { bloqueos.add(punto(it.lat, it.lon, img("bloqueo").put("i", -1))) }
         poner(s, "em-bloqueos", bloqueos)
 
-        val paradas = ui.paradas.dropLast(1).map { punto(it.lat, it.lon, img("pin").put("n", "Parada: " + it.nombre)) }.toMutableList()
-        ui.destino?.let { paradas.add(punto(it.lat, it.lon, img("pin").put("n", it.nombre))) }
+        // Cada parada lleva el ícono de lo que es y su número; el destino, la bandera.
+        val densidad = ctx.resources.displayMetrics.density
+        val paradas = ui.paradas.dropLast(1).mapIndexed { i, p ->
+            val cat = p.categoria
+            val marca = registrar(s, "parada-${cat.id}-$i") { marcadorLugar(densidad, cat, numero = "${i + 1}") }
+            punto(p.lat, p.lon, img(marca).put("n", "Parada ${i + 1}: " + p.nombre))
+        }.toMutableList()
+        ui.destino?.let {
+            val cat = it.categoria
+            val marca = registrar(s, "meta-${cat.id}") { marcadorLugar(densidad, cat, meta = true) }
+            paradas.add(punto(it.lat, it.lon, img(marca).put("n", it.nombre)))
+        }
         poner(s, "em-paradas", paradas)
 
         poner(s, "em-peligros", ui.peligros.map {
             val nombre = "pel-" + TIPOS_PELIGRO.indexOf(it.tipo)
-            if (s.getImage(nombre) == null) s.addImage(nombre, bitmapPeligro(it.tipo))
+            if (s.getImage(nombre) == null) s.addImage(nombre, if (it.tipo == "Policía") marcadorPeligro(densidad, iconoDeTipo(it.tipo), AZUL_POLICIA.toInt()) else marcadorPeligro(densidad, iconoDeTipo(it.tipo)))
             punto(it.lat, it.lon, img(nombre).put("id", it.id))
         })
 
@@ -319,11 +386,9 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
 
         poner(s, "em-cercanos", ui.cercanos.mapIndexed { i, l ->
             val sel = i == ui.elegido
-            val nombre = "c" + i + (if (sel) "s" else "")
-            if (s.getImage(nombre) == null) {
-                s.addImage(nombre, bitmapNumero(i + 1, if (sel) 0xFF7C5CE0.toInt() else 0xFF131A26.toInt(), sel))
-            }
-            punto(l.lat, l.lon, img(nombre).put("i", i))
+            val cat = l.categoria
+            val marca = registrar(s, "cerca-${cat.id}-$i-$sel") { marcadorLugar(densidad, cat, numero = "${i + 1}", elegido = sel) }
+            punto(l.lat, l.lon, img(marca).put("i", i))
         })
         if (ui.cercanosN != ultimoCercanos) {
             ultimoCercanos = ui.cercanosN
@@ -481,6 +546,14 @@ class MapaHolder(private val ctx: Context, private val vm: AppVM) {
         }
         m.queryRenderedFeatures(zona, "em-l-miembros", "em-l-paradas").firstOrNull()?.let {
             vm.aviso(it.getStringProperty("n") ?: "")
+            return
+        }
+        for ((cat, _, _) in POIS.asReversed()) {
+            val lugar = m.queryRenderedFeatures(zona, "em-poi-${cat.id}").firstOrNull() ?: continue
+            val sitio = lugar.geometry() as? org.maplibre.geojson.Point ?: continue
+            val nombre = if (lugar.hasNonNullValueForProperty("name")) lugar.getStringProperty("name")
+            else cat.id.replaceFirstChar { it.uppercase() }
+            vm.toqueLugar(Lugar(nombre, sitio.latitude(), sitio.longitude(), "Lugar en el mapa", cat.id), aqui)
             return
         }
         val linea = m.queryRenderedFeatures(zona, "em-principal").firstOrNull()

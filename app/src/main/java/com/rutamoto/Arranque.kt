@@ -33,9 +33,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Puntos del logo, como fracción de su lienzo, sobre los que giran o crecen las piezas.
-private val CENTRO_CABEZA = TransformOrigin(0.531f, 0.532f)
-private val CENTRO_OJOS = TransformOrigin(0.531f, 0.599f)
-private val BASE_OREJA_DER = TransformOrigin(0.751f, 0.346f)
+private val CENTRO_CABEZA = TransformOrigin(0.531f, 0.533f)
+private val CENTRO_OJOS = TransformOrigin(0.531f, 0.589f)
+private val BASE_OREJA_DER = TransformOrigin(0.717f, 0.375f)
 
 /**
  * Animación al abrir (unos 2 segundos; un toque la salta): entra el cuadro morado, aparece la

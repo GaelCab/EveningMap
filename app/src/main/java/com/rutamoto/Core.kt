@@ -17,9 +17,9 @@ import kotlin.math.sqrt
 
 data class LatLon(val lat: Double, val lon: Double)
 
-data class Lugar(val nombre: String, val lat: Double, val lon: Double, val detalle: String = "")
+data class Lugar(val nombre: String, val lat: Double, val lon: Double, val detalle: String = "", val tipo: String = "")
 
-data class Favorito(val nombre: String, val lat: Double, val lon: Double)
+data class Favorito(val nombre: String, val lat: Double, val lon: Double, val tipo: String = "")
 
 data class RutaGuardada(val nombre: String, val paradas: List<Favorito>)
 
@@ -164,14 +164,14 @@ class Prefs(ctx: Context) {
             val a = JSONArray(p.getString("favs", "[]"))
             (0 until a.length()).map {
                 val o = a.getJSONObject(it)
-                Favorito(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"))
+                Favorito(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"), o.optString("t"))
             }
         } catch (e: Exception) {
             emptyList()
         }
         set(v) {
             val a = JSONArray()
-            v.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+            v.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon).put("t", it.tipo)) }
             p.edit().putString("favs", a.toString()).apply()
         }
 
@@ -184,14 +184,14 @@ class Prefs(ctx: Context) {
             val a = JSONArray(p.getString("recientes", "[]"))
             (0 until a.length()).map {
                 val o = a.getJSONObject(it)
-                Favorito(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"))
+                Favorito(o.getString("n"), o.getDouble("lat"), o.getDouble("lon"), o.optString("t"))
             }
         } catch (e: Exception) {
             emptyList()
         }
         set(v) {
             val a = JSONArray()
-            v.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+            v.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon).put("t", it.tipo)) }
             p.edit().putString("recientes", a.toString()).apply()
         }
 
@@ -203,7 +203,7 @@ class Prefs(ctx: Context) {
                 val ps = o.getJSONArray("p")
                 RutaGuardada(o.getString("n"), (0 until ps.length()).map { k ->
                     val q = ps.getJSONObject(k)
-                    Favorito(q.getString("n"), q.getDouble("lat"), q.getDouble("lon"))
+                    Favorito(q.getString("n"), q.getDouble("lat"), q.getDouble("lon"), q.optString("t"))
                 })
             }
         } catch (e: Exception) {
@@ -213,7 +213,7 @@ class Prefs(ctx: Context) {
             val a = JSONArray()
             v.forEach { r ->
                 val ps = JSONArray()
-                r.paradas.forEach { ps.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+                r.paradas.forEach { ps.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon).put("t", it.tipo)) }
                 a.put(JSONObject().put("n", r.nombre).put("p", ps))
             }
             p.edit().putString("rutas", a.toString()).apply()

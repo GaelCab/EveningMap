@@ -62,6 +62,7 @@ fun PanelMoto(vm: AppVM, ui: Ui) {
     PanelContenedor("Mi moto", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Medidor(ui)
+            Chip(if (ui.recorridos.isEmpty()) "Mis recorridos" else "Mis recorridos (${ui.recorridos.size})", false) { vm.verRecorrido(0L) }
 
             if (ui.rendimiento > 0f) {
                 Bloque("Cargar gasolina", Icons.Outlined.LocalGasStation) {

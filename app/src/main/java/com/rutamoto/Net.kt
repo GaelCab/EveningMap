@@ -1,6 +1,8 @@
 package com.rutamoto
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,11 +38,33 @@ object Net {
 
     /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
     suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
-        var url = "https://photon.komoot.io/api/?limit=6&q=" + URLEncoder.encode(q, "UTF-8")
-        if (cerca != null) url += "&lat=${cerca.lat}&lon=${cerca.lon}"
-        val primero = try { lugares(get(url)) } catch (e: Exception) { emptyList() }
+        val base = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(q, "UTF-8")
+        fun probar(url: String) = try { lugares(get(url)) } catch (e: Exception) { emptyList() }
+        val todos = if (cerca == null) probar("$base&limit=10") else coroutineScope {
+            val aqui = "&lat=${cerca.lat}&lon=${cerca.lon}"
+            // Lo de tu zona (unos 60 km) se pide aparte para que no lo tape un lugar famoso de lejos.
+            val zona = async {
+                probar("$base&limit=15$aqui&bbox=${cerca.lon - 0.6},${cerca.lat - 0.55},${cerca.lon + 0.6},${cerca.lat + 0.55}")
+            }
+            val lejos = async { probar("$base&limit=8$aqui&location_bias_scale=0.1") }
+            zona.await() + lejos.await()
+        }
         // Photon a veces responde vacío; entonces se pregunta a Nominatim.
-        if (primero.isNotEmpty()) primero else nominatim(q, cerca, 6)
+        if (todos.isNotEmpty()) todos else nominatim(q, cerca, 8)
+    }
+
+    /** Calle o sitio que hay en un punto, para nombrar las paradas del historial. */
+    suspend fun nombreDe(p: LatLon): String = withContext(Dispatchers.IO) {
+        try {
+            val a = JSONObject(get("https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lon}", 8000)).getJSONArray("features")
+            val x = a.getJSONObject(0).getJSONObject("properties")
+            listOf(x.optString("name").ifBlank { x.optString("street") }, x.optString("district").ifBlank { x.optString("city") })
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(", ")
+        } catch (e: Exception) {
+            ""
+        }
     }
 
     private fun nominatim(q: String, cerca: LatLon?, limite: Int): List<Lugar> {
@@ -53,7 +77,10 @@ object Net {
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
             val nombre = o.optString("display_name")
-            Lugar(nombre.substringBefore(","), o.getString("lat").toDouble(), o.getString("lon").toDouble(), nombre.substringAfter(",", "").trim())
+            Lugar(
+                nombre.substringBefore(","), o.getString("lat").toDouble(), o.getString("lon").toDouble(),
+                nombre.substringAfter(",", "").trim(), tipoOsm(o.optString("class"), o.optString("type"))
+            )
         }
     }
 
@@ -87,7 +114,7 @@ object Net {
                 .filter { s -> s.isNotBlank() && s != nombre }
                 .distinct()
                 .joinToString(", ")
-            Lugar(nombre.ifBlank { "Lugar" }, c.getDouble(1), c.getDouble(0), detalle)
+            Lugar(nombre.ifBlank { "Lugar" }, c.getDouble(1), c.getDouble(0), detalle, tipoOsm(p.optString("osm_key"), p.optString("osm_value")))
         }
     }
 

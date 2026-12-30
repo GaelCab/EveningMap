@@ -32,6 +32,7 @@ data class Peligro(
 
 /** Cuánto dura un reporte según lo que es (horas). Confirmarlo reinicia la cuenta. */
 fun horasVigencia(tipo: String): Int = when (tipo) {
+    "Policía" -> 2
     "Accidente", "Vehículo detenido", "Animal en el camino" -> 3
     "Gravilla o aceite", "Inundación" -> 12
     "Obra", "Zona insegura" -> 72
@@ -41,21 +42,11 @@ fun horasVigencia(tipo: String): Int = when (tipo) {
 /** Visible si no ha caducado y no lo han descartado dos personas. */
 fun Peligro.vigente(): Boolean = no < 2 && t > System.currentTimeMillis() - horasVigencia(tipo) * 3600_000L
 
-fun simboloPeligro(tipo: String): String = when (tipo) {
-    "Bache" -> "🕳"
-    "Accidente" -> "💥"
-    "Gravilla o aceite" -> "🛢"
-    "Obra" -> "🚧"
-    "Animal en el camino" -> "🐄"
-    "Zona insegura" -> "👁"
-    "Inundación" -> "🌊"
-    else -> "🚗"
-}
 data class Contacto(val nombre: String, val tel: String)
 data class RutaComp(val de: String, val paradas: List<Lugar>, val t: Long)
 
 val TIPOS_PELIGRO = listOf(
-    "Bache", "Accidente", "Gravilla o aceite", "Obra", "Animal en el camino",
+    "Policía", "Bache", "Accidente", "Gravilla o aceite", "Obra", "Animal en el camino",
     "Zona insegura", "Inundación", "Vehículo detenido"
 )
 
@@ -158,31 +149,6 @@ fun iconoMiembro(ctx: Context, nombre: String): Drawable {
     return BitmapDrawable(ctx.resources, b)
 }
 
-/** Marcador numerado para los lugares cercanos; el elegido se ve más grande. */
-fun bitmapNumero(n: Int, color: Int, elegido: Boolean): Bitmap {
-    val tam = if (elegido) 128 else 92
-    val (b, c) = lienzo(tam)
-    val m = tam / 2f
-    c.drawCircle(m, m, m - 7f, relleno(color))
-    c.drawCircle(m, m, m - 7f, borde(0xFFFFFFFF.toInt(), if (elegido) 11f else 7f))
-    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = 0xFFFFFFFF.toInt(); textSize = tam * 0.4f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
-        setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
-    }
-    c.drawText(n.toString(), m, m + tam * 0.14f, t)
-    return b
-}
-
-/** Gota naranja con el símbolo del tipo de peligro. */
-fun bitmapPeligro(tipo: String): Bitmap {
-    val (b, c) = lienzo(104)
-    c.drawCircle(52f, 52f, 46f, relleno(0xFF131A26.toInt()))
-    c.drawCircle(52f, 52f, 46f, borde(0xFFFFB020.toInt(), 7f))
-    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f; textAlign = Paint.Align.CENTER }
-    c.drawText(simboloPeligro(tipo), 52f, 70f, t)
-    return b
-}
-
 fun iconoPeligro(ctx: Context): Drawable {
     val (b, c) = lienzo(96)
     val tri = poligono(48f, 6f, 90f, 84f, 6f, 84f)
@@ -282,7 +248,7 @@ object Nube {
                 val a = o.getJSONArray("p")
                 val ps = (0 until a.length()).map {
                     val q = a.getJSONObject(it)
-                    Lugar(q.optString("n"), q.getDouble("lat"), q.getDouble("lon"))
+                    Lugar(q.optString("n"), q.getDouble("lat"), q.getDouble("lon"), tipo = q.optString("t"))
                 }
                 if (ps.isNotEmpty()) ruta = RutaComp(o.optString("de"), ps, o.getLong("t"))
             }
@@ -309,7 +275,7 @@ object Nube {
     suspend fun compartirRuta(codigo: String, de: String, paradas: List<Lugar>) = withContext(Dispatchers.IO) {
         val c = grupo(codigo)
         val a = JSONArray()
-        paradas.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon)) }
+        paradas.forEach { a.put(JSONObject().put("n", it.nombre).put("lat", it.lat).put("lon", it.lon).put("t", it.tipo)) }
         val o = JSONObject().put("de", de).put("p", a).put("t", System.currentTimeMillis())
         cliente().publicar("$RAIZ/g/${c.canal}/ruta", c.cerrar(o.toString()), true)
     }

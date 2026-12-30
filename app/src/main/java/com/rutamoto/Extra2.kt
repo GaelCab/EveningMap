@@ -76,20 +76,17 @@ fun Mensajes(vm: AppVM, ui: Ui) {
         }
     }
     ui.resumen?.let { r ->
-        // Tarjeta de rodada completada, lista para captura.
+        // Tarjeta de rodada completada, lista para captura. El recorrido ya quedó guardado.
         Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 D("Rodada completa", 24, pal.texto, Modifier.weight(1f), maxLines = 2)
                 Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp))
             }
             D(fmtKm(r.km), 44)
-            T(fmtMin(r.segTotal.toDouble()) + " en total", 18, true)
+            T(hora(r.inicio) + " a " + hora(r.fin) + " · " + fmtMin(r.segTotal.toDouble()), 18, true)
             T("Media ${r.velMedia.toInt()} km/h · Máxima ${r.velMax.toInt()} km/h", 15, false, pal.tenue)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (android.os.Build.VERSION.SDK_INT >= 29) Chip("Guardar GPX", true) {
-                    vm.aviso(if (guardarGpx(ctx, r)) "Guardado en Descargas." else "No pude guardar el archivo.")
-                    vm.cerrarResumen()
-                }
+                Chip("Ver detalle", true) { vm.verRecorrido(r.inicio) }
                 Chip("Cerrar", false) { vm.cerrarResumen() }
             }
         }

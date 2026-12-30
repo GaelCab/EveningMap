@@ -15,6 +15,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -22,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica, Moto, Parada }
+enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica, Moto, Parada, Historial }
 
 data class AvisoApp(val id: Long, val app: String, val titulo: String, val texto: String)
 
@@ -111,7 +114,14 @@ data class Ui(
     val distParada: Double = 0.0,
     val litros: Float = 12f,
     val gasolinaCorta: String? = null,
-    val resumen: Resumen? = null,
+    val resumen: Recorrido? = null,
+    val recorridos: List<Recorrido> = emptyList(),
+    /** Recorrido que se está viendo en el historial (su hora de inicio); 0 es la lista. */
+    val recorridoAbierto: Long = 0L,
+    /** Grabación pedida a mano. */
+    val grabando: Boolean = false,
+    /** Hay un recorrido sin cerrar. */
+    val enCurso: Boolean = false,
     val versionNueva: String? = null,
     val errorRuta: String? = null
 )
@@ -187,6 +197,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private val detector = DetectorChoque(app) { alChoque() }
     private val grabadora = Grabadora()
     private var grababa = false
+    private var borradorT = 0L
+    private var destinoGrabado = ""
     private var rutaPendiente = false
     private var puntoGas: LatLon? = null
     private var gasAvisada = false
@@ -203,10 +215,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         arrancarGrupo()
         arrancarPeligros()
         recuperarRuta()
+        cargarHistorial()
         buscarVersion()
         viewModelScope.launch {
             // La prueba de rendimiento también sigue contando con la pantalla apagada.
-            _ui.map { it.navegando to (it.grupo.isNotBlank() || it.pruebaLitros > 0f) }.distinctUntilChanged().collect { (nav, otro) ->
+            _ui.map { it.navegando to (it.grupo.isNotBlank() || it.pruebaLitros > 0f || it.grabando) }.distinctUntilChanged().collect { (nav, otro) ->
                 ServicioGuia.poner(app, nav || otro)
             }
         }
@@ -214,7 +227,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     /** Se llama al volver a la app, por si Android no dejó iniciar el servicio antes. */
     fun revisarServicio() {
-        if (_ui.value.navegando || _ui.value.grupo.isNotBlank() || _ui.value.pruebaLitros > 0f) ServicioGuia.poner(app, true)
+        if (_ui.value.navegando || _ui.value.grupo.isNotBlank() || _ui.value.pruebaLitros > 0f || _ui.value.grabando) ServicioGuia.poner(app, true)
     }
 
     // ---------- Ruta guardada ----------
@@ -414,9 +427,96 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Recorrido ----------
-    private fun terminarRecorrido() {
+    private fun grabar(p: LatLon, vel: Float) {
+        val ahora = System.currentTimeMillis()
+        // Tras 45 minutos quieto, lo que sigue ya es otro recorrido.
+        if (grababa && grabadora.quietoMs(ahora) > 45 * 60_000) terminarRecorrido(mostrar = false)
+        val s = _ui.value
+        if (!s.navegando && s.grupo.isBlank() && !s.grabando) return
+        grababa = true
+        if (s.navegando) destinoGrabado = s.destino?.nombre ?: destinoGrabado
+        grabadora.agregar(p, vel, ahora)
+        if (s.enCurso != grabadora.activa) _ui.update { it.copy(enCurso = grabadora.activa) }
+        if (ahora - borradorT > 30_000) {
+            borradorT = ahora
+            grabadora.instantanea(destinoGrabado)?.let { r ->
+                viewModelScope.launch(Dispatchers.IO) { Historial.guardarBorrador(app, r) }
+            }
+        }
+    }
+
+    /** Cierra el recorrido, lo guarda en el historial y devuelve si dio para guardarlo. */
+    private fun terminarRecorrido(mostrar: Boolean = true): Boolean {
         grababa = false
-        grabadora.terminar()?.let { r -> _ui.update { it.copy(resumen = r) } }
+        val r = grabadora.terminar(destinoGrabado)
+        destinoGrabado = ""
+        _ui.update { it.copy(grabando = false, enCurso = false) }
+        if (r == null) {
+            viewModelScope.launch(Dispatchers.IO) { Historial.borrarBorrador(app) }
+            return false
+        }
+        _ui.update {
+            it.copy(resumen = if (mostrar) r else it.resumen, recorridos = listOf(r) + it.recorridos.filter { x -> x.inicio != r.inicio })
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                Historial.guardar(app, r)
+                Historial.borrarBorrador(app)
+            }
+            nombrarLugares(r.inicio)
+        }
+        return true
+    }
+
+    private fun cargarHistorial() {
+        viewModelScope.launch {
+            val l = withContext(Dispatchers.IO) {
+                Historial.recuperar(app)
+                Historial.leer(app)
+            }
+            _ui.update { it.copy(recorridos = (it.recorridos + l).distinctBy { r -> r.inicio }.sortedByDescending { r -> r.inicio }) }
+        }
+    }
+
+    /** Pone nombre de calle a las paradas y tramos; si no hay internet se intenta al abrirlo. */
+    private suspend fun nombrarLugares(inicio: Long) {
+        val r = _ui.value.recorridos.firstOrNull { it.inicio == inicio } ?: return
+        if (r.altos.none { it.nombre.isBlank() } && r.lentos.none { it.nombre.isBlank() }) return
+        val altos = r.altos.map { if (it.nombre.isNotBlank()) it else it.copy(nombre = Net.nombreDe(LatLon(it.lat, it.lon))) }
+        val lentos = r.lentos.map { if (it.nombre.isNotBlank()) it else it.copy(nombre = Net.nombreDe(it.pts[it.pts.size / 2])) }
+        val n = r.copy(altos = altos, lentos = lentos)
+        // Si lo borraste mientras tanto, no revive.
+        if (_ui.value.recorridos.none { it.inicio == inicio }) return
+        _ui.update {
+            it.copy(
+                recorridos = it.recorridos.map { x -> if (x.inicio == inicio) n else x },
+                resumen = if (it.resumen?.inicio == inicio) n else it.resumen
+            )
+        }
+        withContext(Dispatchers.IO) { Historial.guardar(app, n) }
+    }
+
+    fun grabarLibre() {
+        if (_ui.value.yo == null) {
+            aviso("Todavía no tengo tu ubicación.")
+            return
+        }
+        _ui.update { it.copy(grabando = true) }
+        aviso("Grabando tu recorrido.", 2500)
+    }
+
+    fun terminarGrabacion() {
+        if (!terminarRecorrido()) aviso("Muy corto para guardarlo (menos de 300 m).")
+    }
+
+    fun verRecorrido(inicio: Long) {
+        _ui.update { it.copy(panel = Panel.Historial, recorridoAbierto = inicio, resumen = null, sugerencias = emptyList()) }
+        if (inicio != 0L) viewModelScope.launch { nombrarLugares(inicio) }
+    }
+
+    fun borrarRecorrido(inicio: Long) {
+        _ui.update { it.copy(recorridos = it.recorridos.filter { r -> r.inicio != inicio }, recorridoAbierto = 0L) }
+        viewModelScope.launch(Dispatchers.IO) { Historial.borrar(app, inicio) }
     }
 
     fun cerrarResumen() = _ui.update { it.copy(resumen = null) }
@@ -528,10 +628,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (vel > 20f) ultVelAlta = System.currentTimeMillis()
         if (!l.hasAccuracy() || l.accuracy < 35f) {
             gastarGasolina(p, vel)
-            if (_ui.value.navegando || _ui.value.grupo.isNotBlank()) {
-                grababa = true
-                grabadora.agregar(p, vel)
-            }
+            grabar(p, vel)
         }
         revisarPeligros(p)
         val limite = _ui.value.limiteVel
@@ -589,18 +686,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             return
         }
         // Primero tus favoritos y recientes que coincidan, al instante.
-        val buscado = sinAcentos(t)
-        val favs = _ui.value.favoritos.filter { sinAcentos(it.nombre).contains(buscado) }
-            .map { Lugar(it.nombre, it.lat, it.lon, "Favorito") }
-        val recientes = _ui.value.recientes.filter { sinAcentos(it.nombre).contains(buscado) }
-            .map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
-        val propios = sinRepetidos(favs + recientes)
-        _ui.update { it.copy(sugerencias = propios.take(8)) }
+        _ui.update { it.copy(sugerencias = ordenar(t, emptyList(), emptyList())) }
         trabajoSugerir = viewModelScope.launch {
             delay(300)
             try {
-                val l = Net.sugerir(t, _ui.value.yo)
-                _ui.update { it.copy(sugerencias = sinRepetidos(propios + l).take(8)) }
+                coroutineScope {
+                    val tipo = async { delTipo(t) }
+                    val red = Net.sugerir(t, _ui.value.yo)
+                    val cerca = tipo.await()
+                    _ui.update { it.copy(sugerencias = ordenar(t, red, cerca)) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -609,8 +704,30 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun sinAcentos(t: String) =
-        java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    /** Si escribiste "gasolinera", "farmacia"…, los de ese tipo que tienes cerca. */
+    private suspend fun delTipo(t: String): List<Lugar> {
+        val tipo = Busqueda.tipoBuscado(t) ?: return emptyList()
+        val y = _ui.value.yo ?: return emptyList()
+        return try {
+            Net.cercanos(tipo.first, y).take(8).map { if (it.nombre == "Lugar") it.copy(nombre = tipo.second) else it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Junta tus lugares con los de internet: lo que coincide y está más cerca va primero. */
+    private fun ordenar(t: String, red: List<Lugar>, delTipo: List<Lugar>): List<Lugar> {
+        val s = _ui.value
+        val favs = s.favoritos.map { Lugar(it.nombre, it.lat, it.lon, "Favorito", it.tipo) }
+        val buscado = Busqueda.limpio(t)
+        val recientes = s.recientes.filter { Busqueda.limpio(it.nombre).contains(buscado) }
+            .map { Lugar(it.nombre, it.lat, it.lon, "Reciente", it.tipo) }
+        return sinRepetidos(Busqueda.ordenar(t, favs, recientes + red, delTipo, s.yo)).take(8)
+    }
+
+    private fun sinAcentos(t: String) = Busqueda.limpio(t)
 
     /** Quita el mismo lugar devuelto dos veces (mismo nombre a menos de 150 m). */
     private fun sinRepetidos(l: List<Lugar>): List<Lugar> {
@@ -633,7 +750,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun mostrarRecientes() {
-        val l = _ui.value.recientes.map { Lugar(it.nombre, it.lat, it.lon, "Reciente") }
+        val l = _ui.value.recientes.map { Lugar(it.nombre, it.lat, it.lon, "Reciente", it.tipo) }
         _ui.update { it.copy(sugerencias = l) }
     }
 
@@ -768,20 +885,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _ui.update { it.copy(buscando = true) }
             try {
-                var l = try {
+                var red = try {
                     Net.buscar(t, _ui.value.yo)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     emptyList()
                 }
+                val cerca = delTipo(t)
                 try {
-                    l = sinRepetidos(l + Net.sugerir(t, _ui.value.yo))
+                    red = red + Net.sugerir(t, _ui.value.yo)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (l.isEmpty()) throw e
+                    if (red.isEmpty() && cerca.isEmpty()) throw e
                 }
+                val l = ordenar(t, red, cerca)
                 if (l.isEmpty()) aviso("No encontré ese lugar. Agrega colonia o ciudad.")
                 if (elegirPrimero && l.isNotEmpty()) elegirDestino(l.first())
                 else _ui.update { it.copy(sugerencias = l) }
@@ -797,7 +916,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun elegirDestino(l: Lugar) {
         trabajoSugerir?.cancel()
-        val recientes = (listOf(Favorito(l.nombre, l.lat, l.lon)) + _ui.value.recientes)
+        val recientes = (listOf(Favorito(l.nombre, l.lat, l.lon, l.tipo)) + _ui.value.recientes)
             .distinctBy { it.nombre + "%.4f,%.4f".format(it.lat, it.lon) }
             .take(6)
         prefs.recientes = recientes
@@ -898,10 +1017,34 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val actuales = _ui.value.favoritos
         val ya = actuales.any { Math.abs(it.lat - d.lat) < 1e-5 && Math.abs(it.lon - d.lon) < 1e-5 }
         val nuevos = if (ya) actuales.filter { !(Math.abs(it.lat - d.lat) < 1e-5 && Math.abs(it.lon - d.lon) < 1e-5) }
-        else actuales + Favorito(d.nombre, d.lat, d.lon)
+        else actuales + Favorito(d.nombre, d.lat, d.lon, d.tipo)
         prefs.favoritos = nuevos
         _ui.update { it.copy(favoritos = nuevos) }
         aviso(if (ya) "Quitado de favoritos." else "Guardado en favoritos.", 2000)
+    }
+
+    fun renombrarFavorito(i: Int, nuevo: String) {
+        val n = nuevo.trim()
+        val f = _ui.value.favoritos.getOrNull(i) ?: return
+        if (n.isEmpty() || n == f.nombre) return
+        // El ícono se conserva aunque el nombre nuevo ya no diga qué es.
+        val cat = categoriaDe(f.nombre, f.tipo)
+        val fijo = cat != Categoria.OTRO && cat != Categoria.CASA && cat != Categoria.TRABAJO
+        val tipo = if (f.tipo.isBlank() && fijo) cat.id else f.tipo
+        fun mismo(x: Favorito) = Math.abs(x.lat - f.lat) < 1e-5 && Math.abs(x.lon - f.lon) < 1e-5
+        val favs = _ui.value.favoritos.mapIndexed { k, x -> if (k == i) x.copy(nombre = n, tipo = tipo) else x }
+        val recientes = _ui.value.recientes.map { if (mismo(it)) it.copy(nombre = n, tipo = tipo) else it }
+        prefs.favoritos = favs
+        prefs.recientes = recientes
+        _ui.update { it.copy(favoritos = favs, recientes = recientes) }
+    }
+
+    fun renombrarRuta(i: Int, nuevo: String) {
+        val n = nuevo.trim()
+        if (n.isEmpty()) return
+        val lista = _ui.value.rutasGuardadas.mapIndexed { k, r -> if (k == i) r.copy(nombre = n) else r }
+        prefs.rutasGuardadas = lista
+        _ui.update { it.copy(rutasGuardadas = lista) }
     }
 
     fun quitarFavorito(i: Int) {
@@ -1057,6 +1200,14 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         }
         if (s.navegando) return
         _ui.update { it.copy(sugerencias = listOf(Lugar("Punto en el mapa", p.lat, p.lon, "Tocaste el mapa"))) }
+    }
+
+    /** Tocaste un comercio del mapa: se ofrece como destino. */
+    fun toqueLugar(l: Lugar, p: LatLon) {
+        val s = _ui.value
+        if (s.panel != Panel.Ninguno || s.cercanos.isNotEmpty() || s.tramoModo || s.evitando) toqueMapa(p)
+        else if (s.navegando) aviso(l.nombre)
+        else _ui.update { it.copy(sugerencias = listOf(l)) }
     }
 
     fun toqueLinea(i: Int, p: LatLon) {
@@ -1294,7 +1445,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun guardarComo(etiqueta: String) {
         val d = _ui.value.destino ?: return
-        val nuevos = _ui.value.favoritos.filter { it.nombre != etiqueta } + Favorito(etiqueta, d.lat, d.lon)
+        val nuevos = _ui.value.favoritos.filter { it.nombre != etiqueta } + Favorito(etiqueta, d.lat, d.lon, d.tipo)
         prefs.favoritos = nuevos
         _ui.update { it.copy(favoritos = nuevos) }
         aviso("Guardado como $etiqueta.", 2500)
@@ -1304,7 +1455,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val ps = _ui.value.paradas.ifEmpty { listOfNotNull(_ui.value.destino) }
         if (ps.isEmpty()) return
         val nombre = if (ps.size == 1) ps.last().nombre else "${ps.first().nombre} → ${ps.last().nombre}"
-        val nueva = RutaGuardada(nombre, ps.map { Favorito(it.nombre, it.lat, it.lon) })
+        val nueva = RutaGuardada(nombre, ps.map { Favorito(it.nombre, it.lat, it.lon, it.tipo) })
         val lista = (listOf(nueva) + _ui.value.rutasGuardadas.filter { it.nombre != nombre }).take(15)
         prefs.rutasGuardadas = lista
         _ui.update { it.copy(rutasGuardadas = lista) }
@@ -1313,7 +1464,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     fun cargarRuta(i: Int) {
         val r = _ui.value.rutasGuardadas.getOrNull(i) ?: return
-        val ps = r.paradas.map { Lugar(it.nombre, it.lat, it.lon) }
+        val ps = r.paradas.map { Lugar(it.nombre, it.lat, it.lon, tipo = it.tipo) }
         if (ps.isEmpty()) return
         detener()
         _ui.update { it.copy(rodadaOn = true, paradas = ps, destino = ps.last(), panel = Panel.Ninguno, soloMapa = false) }
@@ -1455,6 +1606,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                         msg = Nube.siguienteMensaje()
                     }
                     revisarRodada(ms.filter { it.id != Nube.miClave(s.nombre) && ahora - it.t < 600_000 }, y)
+                    // Para el historial: quién de la rodada está detenido por donde pasas.
+                    if (y != null && grababa) vivos.forEach { m ->
+                        val donde = LatLon(m.lat, m.lon)
+                        if (m.vel < 4 && dist(y, donde) < 300) grabadora.detenido(m.id.ifBlank { m.nombre }, donde)
+                    }
                     if (ruta != null && ruta.t > rutaVista) {
                         rutaVista = ruta.t
                         if (Nube.clave(ruta.de) != mios) {
@@ -1576,7 +1732,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             }
             peligrosAvisados.add(pe.id)
             _ui.update { it.copy(alerta = pe, alertaDist = d.toInt()) }
-            habla.decir("Precaución. ${pe.tipo} a ${fmtD(d)}.", interrumpir = false, forzar = true)
+            val dicho = if (pe.tipo == "Policía") "Policía reportada" else "Precaución. ${pe.tipo}"
+            habla.decir("$dicho a ${fmtD(d)}.", interrumpir = false, forzar = true)
             break
         }
     }
