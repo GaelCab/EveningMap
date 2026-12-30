@@ -140,8 +140,6 @@ object Net {
             }
             coroutineScope {
                 launch { sumar(try { overpass(etiqueta, cerca) } catch (e: Exception) { emptyList() }) }
-                    )
-                }
                 launch { Denue.cercanos(etiqueta, cerca) { sumar(it) } }
             }
             if (lista.isNotEmpty()) synchronized(cacheCercanos) {
