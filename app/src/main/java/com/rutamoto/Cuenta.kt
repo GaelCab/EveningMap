@@ -95,7 +95,7 @@ object Cuenta {
         }
     }
 
-    private fun doc() = FirebaseFirestore.getInstance().collection("users")
+    private fun doc() = FirebaseFirestore.getInstance().collection("usuarios")
         .document(checkNotNull(FirebaseAuth.getInstance().currentUser).uid)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("rutamoto", Context.MODE_PRIVATE)
@@ -190,7 +190,7 @@ fun SeccionCuenta(vm: AppVM) {
         T(correo ?: "", 15, true)
         var apodo by remember(vm.ui.collectAsState().value.nombre) { mutableStateOf(vm.ui.value.nombre) }
         OutlinedTextField(apodo, { apodo = it }, Modifier.fillMaxWidth(), singleLine = true, label = { T("¿Cómo quieres que te llame Ev?", 13) })
-        Chip("Guardar nombre", false) { vm.setNombre(apodo) }
+        Chip("Guardar nombre", false) { hacer { vm.setNombre(apodo); Cuenta.respaldar(ctx) } }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Respaldar", true) { hacer { Cuenta.respaldar(ctx) } }
             Chip("Restaurar", false) { hacer { Cuenta.restaurar(ctx).also { vm.recargar() } } }

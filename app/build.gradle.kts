@@ -27,9 +27,10 @@ android {
             val llave = file("evening.keystore")
             if (llave.exists()) {
                 storeFile = llave
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                // En CI vienen de los secretos de GitHub; en local, los valores de siempre.
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: "android"
             }
             enableV1Signing = true
             enableV2Signing = true
