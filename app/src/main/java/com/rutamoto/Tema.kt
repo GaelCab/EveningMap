@@ -73,21 +73,21 @@ val PalOscura = Pal(
 
 /** Modo claro: hielo azulado y lavanda, con contraste alto y vidrio luminoso. */
 val PalClara = Pal(
-    bg = Color(0xFFF4F6EE),
+    bg = Color(0xFFF6F4FC),
     vidrio = Color(0xFFFFFFFF),
-    panel = Color(0xFFFAFCFF),
-    chip = Color(0xFFE7ECD8),
-    primario = Color(0xFFB4F000),
-    acento = Color(0xFF17264A),
-    sobre = Color(0xFF101B38),
-    texto = Color(0xFF101A33),
-    ruta = Color(0xFFB4F000),
-    ruta2 = Color(0xFFC9D3B0),
+    panel = Color(0xFFFBFAFF),
+    chip = Color(0xFFECE8F8),
+    primario = Color(0xFF7C4DFF),
+    acento = Color(0xFF2A2150),
+    sobre = Color(0xFFFFFFFF),
+    texto = Color(0xFF1A1530),
+    ruta = Color(0xFF7C3AED),
+    ruta2 = Color(0xFFCFC4EC),
     oscuro = false,
-    luz = Color(0xFF4D7C0F),
-    linea = Color(0x664D7C0F),
-    secundario = Color(0xFF4D7C0F),
-    tenue = Color(0xFF657391),
+    luz = Color(0xFF8B5CF6),
+    linea = Color(0x668B5CF6),
+    secundario = Color(0xFF6D3FD9),
+    tenue = Color(0xFF6F6890),
     alerta = Color(0xFFB86E00)
 )
 

@@ -44,6 +44,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val ui by vm.ui.collectAsState()
             val inmersivo = ui.soloMapa || ui.navegando
+            // Íconos de la barra de estado oscuros sobre el tema claro.
+            val claro = !paleta(ui.tema, java.time.LocalTime.now().hour).oscuro
+            LaunchedEffect(claro) {
+                val barras = WindowCompat.getInsetsController(window, window.decorView)
+                barras.isAppearanceLightStatusBars = claro
+                barras.isAppearanceLightNavigationBars = claro
+            }
             LaunchedEffect(inmersivo) {
                 val c = WindowCompat.getInsetsController(window, window.decorView)
                 c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

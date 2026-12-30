@@ -46,10 +46,26 @@ object Net {
         if (cerca == null) osm else Denue.unir(osm, Denue.buscar(q, cerca))
     }
 
+    /** Respaldo con el buscador de direcciones del propio teléfono. */
+    @Suppress("DEPRECATION")
+    suspend fun delTelefono(ctx: android.content.Context, q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
+        try {
+            val g = android.location.Geocoder(ctx, java.util.Locale("es", "MX"))
+            val r = if (cerca == null) g.getFromLocationName(q, 8)
+            else g.getFromLocationName(q, 8, cerca.lat - 1.5, cerca.lon - 1.5, cerca.lat + 1.5, cerca.lon + 1.5)
+            r.orEmpty().map {
+                val linea = it.getAddressLine(0).orEmpty()
+                Lugar(linea.substringBefore(",").ifBlank { q }, it.latitude, it.longitude, linea.substringAfter(",", "").trim())
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     /** Sugerencias mientras escribes (Photon, sobre datos de OpenStreetMap). */
     suspend fun sugerir(q: String, cerca: LatLon?): List<Lugar> = withContext(Dispatchers.IO) {
         val base = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(q, "UTF-8")
-        fun probar(url: String) = try { lugares(get(url), enMexico(cerca)) } catch (e: Exception) { emptyList() }
+        fun probar(url: String) = try { lugares(get(url, 4500), enMexico(cerca)) } catch (e: Exception) { emptyList() }
         val todos = if (cerca == null) probar("$base&limit=10") else coroutineScope {
             val aqui = "&lat=${cerca.lat}&lon=${cerca.lon}"
             // Lo de tu zona (unos 60 km) se pide aparte para que no lo tape un lugar famoso de lejos.
@@ -63,7 +79,7 @@ object Net {
             Denue.unir(zona.await() + lejos.await(), denue.await())
         }
         // Photon a veces responde vacío; entonces se pregunta a Nominatim.
-        if (todos.isNotEmpty()) todos else nominatim(q, cerca, 8)
+        if (todos.isNotEmpty()) todos else try { nominatim(q, cerca, 8, 5000) } catch (e: Exception) { emptyList() }
     }
 
     /** Calle o sitio que hay en un punto, para nombrar las paradas del historial. */
@@ -80,14 +96,14 @@ object Net {
         }
     }
 
-    private fun nominatim(q: String, cerca: LatLon?, limite: Int): List<Lugar> {
+    private fun nominatim(q: String, cerca: LatLon?, limite: Int, espera: Int = 30000): List<Lugar> {
         var url = "https://nominatim.openstreetmap.org/search?format=json&limit=$limite&accept-language=es&q=" +
             URLEncoder.encode(q, "UTF-8")
         if (cerca != null) {
             url += "&viewbox=${cerca.lon - 0.5},${cerca.lat + 0.5},${cerca.lon + 0.5},${cerca.lat - 0.5}"
         }
         if (enMexico(cerca)) url += "&countrycodes=mx"
-        val a = JSONArray(get(url))
+        val a = JSONArray(get(url, espera))
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
             val nombre = o.optString("display_name")

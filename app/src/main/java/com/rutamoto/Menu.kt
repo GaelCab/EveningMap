@@ -137,7 +137,7 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
                 Icon(
                     if (abierto) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
                     contentDescription = if (abierto) "Ocultar nombres" else "Ver nombres",
-                    tint = Color.White,
+                    tint = morado.texto,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -152,8 +152,8 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
             Column(verticalArrangement = Arrangement.spacedBy(hueco)) {
                 secciones.forEachIndexed { i, (nombre, icono, destino) ->
                     val elegida = i == activa
-                    val letra by animateColorAsState(if (elegida) Color.White else Color.White.copy(alpha = 0.78f), tween(320), label = "letra")
-                    val tinta by animateColorAsState(if (elegida) Color.White else Color.White.copy(alpha = 0.72f), tween(320), label = "tinta")
+                    val letra by animateColorAsState(if (elegida) Color.White else morado.texto, tween(320), label = "letra")
+                    val tinta by animateColorAsState(if (elegida) Color.White else morado.tenue, tween(320), label = "tinta")
                     val forma = RoundedCornerShape(26.dp)
                     Row(
                         Modifier

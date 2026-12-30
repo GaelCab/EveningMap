@@ -70,3 +70,24 @@ Nota: el entorno de edición no dispone de Gradle/Android SDK para ejecutar una 
 
 Lugares: OpenStreetMap y DENUE. Accidentes: reportes de la comunidad y TomTom. La duración de las rutas no incluye tráfico en vivo.
 El micrófono se cierra al salir de la app. La clave se guarda sin cifrar en el teléfono y Android puede incluirla en su respaldo.
+
+## Cuenta de Google y respaldo
+1. En https://console.firebase.google.com crea un proyecto y agrega una app Android con paquete `com.eveningmap`.
+2. Firma: si tu repositorio no tiene `app/evening.keystore`, súbelo. La SHA-1 aparece en el resumen de cada ejecución de Actions. Agrégala en Firebase > Configuración del proyecto > tu app.
+3. Authentication > Método de acceso > habilita Google.
+4. Firestore Database > Crear base de datos. En Reglas pega y publica:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{todo=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+5. Descarga `google-services.json` (después de los pasos 2 y 3) y copia a `CuentaConfig.kt`: API_KEY = `current_key`; APP_ID = `mobilesdk_app_id`; PROJECT_ID = `project_id`; WEB_CLIENT_ID = el `client_id` que tiene `client_type: 3`.
+
+Se respaldan recorridos, favoritos, rutas guardadas, motos, rendimiento y tanque. El respaldo es manual (Ajustes > Cuenta).

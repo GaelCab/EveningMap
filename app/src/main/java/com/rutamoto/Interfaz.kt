@@ -561,7 +561,7 @@ fun TarjetaBusqueda(vm: AppVM, ui: Ui, onVoz: () -> Unit) {
             Boton(Icons.Outlined.Mic, "Buscar por voz", onVoz, tam = 60.dp)
         }
         if (ui.rodadaOn) T("Rodada: ${ui.paradas.size} parada(s). Busca otro lugar para añadir.", 14, false, pal.tenue)
-        if (!corta) Categorias(vm, ui)
+        if (!corta && ui.sugerencias.isEmpty()) Categorias(vm, ui)
         if (ui.buscando || ui.calculando) {
             T(if (ui.buscando) "Buscando…" else "Calculando rutas…", 15, true, pal.tenue)
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = pal.secundario, trackColor = pal.chip)

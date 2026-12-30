@@ -682,26 +682,29 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         trabajoSugerir?.cancel()
         val t = q.trim()
         if (t.length < 2) {
-            _ui.update { it.copy(sugerencias = emptyList()) }
+            _ui.update { it.copy(sugerencias = emptyList(), buscando = false) }
             return
         }
         // Primero tus favoritos y recientes que coincidan, al instante.
         _ui.update { it.copy(sugerencias = ordenar(t, emptyList(), emptyList())) }
         trabajoSugerir = viewModelScope.launch {
             delay(300)
+            _ui.update { it.copy(buscando = true) }
             try {
                 coroutineScope {
                     val tipo = async { delTipo(t) }
-                    val red = Net.sugerir(t, _ui.value.yo)
+                    val red = Net.sugerir(t, _ui.value.yo).ifEmpty { Net.delTelefono(app, t, _ui.value.yo) }
                     // Se muestran en cuanto llegan, sin esperar la búsqueda por categoría.
                     _ui.update { it.copy(sugerencias = ordenar(t, red, emptyList())) }
                     val cerca = tipo.await()
-                    _ui.update { it.copy(sugerencias = ordenar(t, red, cerca)) }
+                    _ui.update { it.copy(sugerencias = ordenar(t, red, cerca), buscando = false) }
+                    if (_ui.value.sugerencias.isEmpty()) aviso("Sin sugerencias. Revisa tu internet o escribe más.")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Sin sugerencias; la tecla de buscar sigue funcionando.
+                _ui.update { it.copy(buscando = false) }
+                aviso("No pude traer sugerencias.")
             }
         }
     }
@@ -935,7 +938,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(recientes = recientes) }
         _ui.update {
             val ps = if (it.rodadaOn) it.paradas + l else emptyList()
-            it.copy(destino = l, paradas = ps, rutas = emptyList(), actual = 0, sugerencias = emptyList(), panel = Panel.Ninguno, soloMapa = false)
+            it.copy(buscando = false, destino = l, paradas = ps, rutas = emptyList(), actual = 0, sugerencias = emptyList(), panel = Panel.Ninguno, soloMapa = false)
         }
         calcular()
     }
@@ -1356,6 +1359,15 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     fun setTema(t: String) {
         prefs.tema = t
         _ui.update { it.copy(tema = t) }
+    }
+
+    /** Vuelve a leer lo guardado, después de restaurar desde la cuenta. */
+    fun recargar() {
+        _ui.update { it.copy(favoritos = prefs.favoritos, rutasGuardadas = prefs.rutasGuardadas, rendimiento = prefs.rendimiento, tanque = prefs.tanque) }
+        viewModelScope.launch {
+            val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Historial.leer(app) }
+            _ui.update { it.copy(recorridos = l) }
+        }
     }
 
     fun setVoz(v: Boolean) {

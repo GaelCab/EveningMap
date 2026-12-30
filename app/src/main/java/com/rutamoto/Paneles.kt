@@ -316,6 +316,7 @@ fun FilaSwitch(titulo: String, detalle: String, valor: Boolean, onCambio: (Boole
 fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
     PanelContenedor("Ajustes", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SeccionCuenta(vm)
             Seccion("Tema")
             Selector(listOf("Auto" to "auto", "Oscuro" to "oscuro", "Claro" to "claro"), ui.tema) { vm.setTema(it) }
             FilaSwitch("Guía por voz", "Para el casco o el altavoz Bluetooth", ui.voz) { vm.setVoz(it) }

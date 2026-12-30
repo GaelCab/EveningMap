@@ -32,12 +32,12 @@ val Pal.sobreSolido: Color get() = if (oscuro) Color.White else Color.White
 /** Fondo de tarjetas: grafito con un velo violeta. */
 fun Pal.fondoTarjeta(): Brush = if (oscuro) Brush.linearGradient(
     0f to Color(0xF5231F30), 0.45f to Color(0xF5191622), 1f to Color(0xF5131119)
-) else Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F2EA)))
+) else Brush.verticalGradient(listOf(Color.White, Color(0xFFF1EDFC)))
 
 /** Riel del menú y barra: violeta encendido arriba que se hunde en el negro. */
 fun Pal.fondoMorado(): Brush = Brush.linearGradient(
     colors = if (oscuro) listOf(Color(0xFF221E2E), Color(0xFF1A1724), Color(0xFF14121B), Color(0xFF100E16))
-    else listOf(Color(0xFF5C7F12), Color(0xFF3D570C), Color(0xFF233306), Color(0xFF141D05)),
+    else listOf(Color(0xFFF4F0FF), Color(0xFFE9E2FD), Color(0xFFDDD3FA), Color(0xFFD3C7F6)),
     start = Offset.Zero,
     end = Offset(900f, 1500f)
 )
@@ -54,7 +54,8 @@ fun Modifier.ambiente(pal: Pal): Modifier = drawBehind {
 }
 
 /** Colores para lo que va encima del riel eléctrico. */
-fun Pal.enMorado(): Pal = copy(
+/** De día el riel es claro como las tarjetas, así que conserva sus colores. */
+fun Pal.enMorado(): Pal = if (!oscuro) this else copy(
     oscuro = true,
     bg = Color(0xFF121016),
     panel = Color(0xFF1A1724),
@@ -76,7 +77,7 @@ fun Pal.canto(): Brush = if (oscuro) Brush.verticalGradient(
 /** Cristal grafito translúcido. */
 fun Modifier.vidrio(pal: Pal, forma: Shape): Modifier {
     val cara = if (pal.oscuro) Brush.linearGradient(listOf(Color(0xF22A2638), Color(0xF21B1825)))
-    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EEF1E6)))
+    else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0xF0EFEAFC)))
     return this
         .sombra(26.dp, difusa = 8.dp, baja = 3.dp, fuerza = if (pal.oscuro) 0.5f else 0.14f)
         .clip(forma)
@@ -100,7 +101,7 @@ fun Modifier.funda(pal: Pal, radio: Dp, grosor: Dp = 4.dp): Modifier {
 fun Modifier.bloque(pal: Pal, radio: Dp): Modifier {
     val forma = RoundedCornerShape(radio)
     val fondo = if (pal.oscuro) Brush.verticalGradient(listOf(Color(0xFF221E2E), Color(0xFF17141F)))
-    else Brush.verticalGradient(listOf(Color.White, Color(0xFFEDF0E4)))
+    else Brush.verticalGradient(listOf(Color.White, Color(0xFFEFEAFC)))
     return this
         .sombra(radio, difusa = 10.dp, baja = 4.dp, fuerza = if (pal.oscuro) 0.4f else 0.12f)
         .clip(forma)
