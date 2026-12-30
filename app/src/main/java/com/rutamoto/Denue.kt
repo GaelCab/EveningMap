@@ -1,6 +1,8 @@
 package com.rutamoto
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -30,19 +32,34 @@ object Denue {
     /** ¿Hay token configurado? Sin token no se hace ninguna petición. */
     val activo: Boolean get() = token.isNotBlank()
 
-    /** Palabra de búsqueda DENUE para cada categoría de cercanos de la app. */
-    private val PALABRA_CATEGORIA = mapOf(
-        "amenity:fuel" to "gasolinera",
-        "amenity:restaurant" to "restaurante",
-        "amenity:cafe" to "cafeteria",
-        "shop:motorcycle" to "motocicletas",
-        "shop:convenience" to "tienda",
-        "amenity:pharmacy" to "farmacia",
-        "amenity:hospital" to "hospital",
-        "amenity:bank" to "banco",
-        "amenity:atm" to "cajero automatico",
-        "tourism:hotel" to "hotel",
-        "amenity:parking" to "estacionamiento"
+    /**
+     * Palabras de búsqueda DENUE por categoría. Ojo: el DENUE busca en el
+     * nombre y la clase de actividad, y "gasolinera" no devuelve nada cerca
+     * de Villa del Carbón; la clase es "Comercio al por menor de gasolina
+     * y diésel", así que se busca "gasolina". Varias palabras se unen.
+     */
+    private val PALABRAS_CATEGORIA = mapOf(
+        "amenity:fuel" to listOf("gasolina"),
+        "amenity:restaurant" to listOf("restaurante", "comida"),
+        "amenity:cafe" to listOf("cafeteria", "cafe"),
+        "shop:motorcycle" to listOf("motocicletas", "taller mecanico"),
+        "shop:convenience" to listOf("tienda", "abarrotes"),
+        "amenity:pharmacy" to listOf("farmacia"),
+        "amenity:hospital" to listOf("hospital", "clinica"),
+        "amenity:bank" to listOf("banco"),
+        "amenity:atm" to listOf("cajero"),
+        "tourism:hotel" to listOf("hotel"),
+        "amenity:parking" to listOf("estacionamiento")
+    )
+
+    /** Si el usuario escribe la categoría, se traduce a la palabra que sí responde el DENUE. */
+    private val SINONIMOS = mapOf(
+        "gasolinera" to "gasolina", "gasolineras" to "gasolina",
+        "cafeterias" to "cafeteria", "restaurantes" to "restaurante",
+        "farmacias" to "farmacia", "hospitales" to "hospital",
+        "bancos" to "banco", "cajeros" to "cajero", "hoteles" to "hotel",
+        "tiendas" to "tienda", "estacionamientos" to "estacionamiento",
+        "comer" to "comida"
     )
 
     /** Categoría interna (para el ícono) según la etiqueta de cercanos. */
@@ -74,7 +91,7 @@ object Denue {
     suspend fun buscar(palabra: String, cerca: LatLon, radio: Int = 5000, tipo: String = ""): List<Lugar> =
         withContext(Dispatchers.IO) {
             val t = token
-            val q = palabra.trim()
+            val q = SINONIMOS[limpio(palabra.trim())] ?: palabra.trim()
             if (t.isBlank() || q.length < 3) return@withContext emptyList()
             val r = radio.coerceIn(100, 5000)
             val clave = "${q.lowercase()}|${celda(cerca)}|$r"
@@ -96,8 +113,13 @@ object Denue {
 
     /** Cercanos de una categoría de la app (gasolina, taller…) vía DENUE. */
     suspend fun cercanos(etiqueta: String, cerca: LatLon): List<Lugar> {
-        val palabra = PALABRA_CATEGORIA[etiqueta] ?: return emptyList()
-        return buscar(palabra, cerca, 5000, TIPO_CATEGORIA[etiqueta] ?: "")
+        val palabras = PALABRAS_CATEGORIA[etiqueta] ?: return emptyList()
+        val tipo = TIPO_CATEGORIA[etiqueta] ?: ""
+        val listas = coroutineScope {
+            palabras.map { async { buscar(it, cerca, 5000, tipo) } }.map { it.await() }
+        }
+        return listas.fold(emptyList<Lugar>()) { acc, l -> unir(acc, l) }
+            .sortedBy { dist(cerca, LatLon(it.lat, it.lon)) }
     }
 
     private fun get(url: String): String {

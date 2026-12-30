@@ -709,7 +709,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val tipo = Busqueda.tipoBuscado(t) ?: return emptyList()
         val y = _ui.value.yo ?: return emptyList()
         return try {
-            Net.cercanos(tipo.first, y).take(8).map { if (it.nombre == "Lugar") it.copy(nombre = tipo.second) else it }
+            Net.cercanos(tipo.first, y).take(12).map { if (it.nombre == "Lugar") it.copy(nombre = tipo.second) else it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -724,7 +724,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val buscado = Busqueda.limpio(t)
         val recientes = s.recientes.filter { Busqueda.limpio(it.nombre).contains(buscado) }
             .map { Lugar(it.nombre, it.lat, it.lon, "Reciente", it.tipo) }
-        return sinRepetidos(Busqueda.ordenar(t, favs, recientes + red, delTipo, s.yo)).take(8)
+        return sinRepetidos(Busqueda.ordenar(t, favs, recientes + red, delTipo, s.yo)).take(12)
     }
 
     private fun sinAcentos(t: String) = Busqueda.limpio(t)
