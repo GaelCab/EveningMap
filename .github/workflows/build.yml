@@ -25,8 +25,12 @@ jobs:
           gradle-version: 8.9
       - name: Llave de firma
         env:
-          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-        run: echo "$SIGNING_KEYSTORE_B64" | base64 -d > app/evening.keystore
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          echo "$SIGNING_KEY_B64" | base64 -d > /tmp/key.der
+          openssl pkcs8 -topk8 -nocrypt -inform DER -in /tmp/key.der -out /tmp/key.pem
+          openssl pkcs12 -export -inkey /tmp/key.pem -in app/signing-cert.pem -name eveningmap -out app/evening.keystore -passout pass:$SIGNING_STORE_PASSWORD
       - name: Compilar
         run: gradle :app:assembleDebug --no-daemon --stacktrace
         env:
