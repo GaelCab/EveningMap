@@ -8,3 +8,9 @@ Cambios aplicados:
 - El autocompletado ahora inicia en paralelo la consulta online y el geocodificador de Android. Si la búsqueda online no devuelve resultados, puede utilizar la respuesta del teléfono sin iniciar una segunda consulta después.
 
 No se modificaron las claves, credenciales ni la configuración de cuenta del proyecto.
+
+## Segunda ronda
+
+- Las sugerencias juntan Photon y el geocodificador del teléfono.
+- Se descartan resultados a más de 150 km si hay suficientes coincidencias en la región.
+- Con el teclado abierto (vertical) se ocultan los controles inferiores (posible causa de la mancha negra; sin verificar en dispositivo).

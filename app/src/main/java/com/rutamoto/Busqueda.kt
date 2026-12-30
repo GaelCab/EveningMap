@@ -62,7 +62,10 @@ object Busqueda {
             )
         // Si ya hay suficientes que sí coinciden, lo que no tiene nada que ver sobra.
         val utiles = if (resto.count { it.second <= 1 } >= 3) resto.filter { it.second <= 2 } else resto
-        return mios + utiles.map { it.first }
+        // Si hay coincidencias en tu región, lo lejano solo se deja cuando faltan opciones.
+        val enRegion = utiles.count { it.second <= 1 && it.third <= 150_000 }
+        val finales = utiles.filter { enRegion == 0 || it.third <= 150_000 || (enRegion < 3 && it.second <= 1) }
+        return mios + finales.map { it.first }
     }
 
     private val TIPOS = listOf(

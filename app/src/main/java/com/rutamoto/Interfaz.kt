@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -394,6 +395,10 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         var menu by remember { mutableStateOf(false) }
+        // Con el teclado abierto en la búsqueda solo se dibuja el buscador: lo de abajo
+        // quedaba aplastado y sin espacio.
+        val escribiendo = !horizontal && !ui.navegando && ui.panel == Panel.Ninguno &&
+            WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val inicio = ui.destino == null && ui.rutas.isEmpty() && ui.cercanos.isEmpty() && !ui.navegando
         // Con un panel de ruta abajo, la música va dentro de él como tira.
         val conHoja = ui.cercanos.isNotEmpty() || (!ui.soloMapa && (ui.navegando || ui.rutas.isNotEmpty()))
@@ -462,6 +467,7 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                 }
             } else {
                 arriba()
+                if (!escribiendo) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (!ui.navegando && ui.velKmh > 5f) Velocimetro(ui)
                     Spacer(Modifier.weight(1f))
@@ -473,9 +479,10 @@ fun Interfaz(vm: AppVM, ui: Ui, holder: MapaHolder, onVoz: () -> Unit, onAcceso:
                     if (verMusica) TarjetaMusica(vm, ui, onAcceso)
                     BotonSeguir(vm, ui, Modifier.align(Alignment.CenterHorizontally), seguirPrincipal)
                 }
+                }
             }
         }
-        if (!ui.soloMapa && !ui.navegando) {
+        if (!ui.soloMapa && !ui.navegando && !escribiendo) {
             if (ui.panel == Panel.Ninguno && inicio && ui.sugerencias.isEmpty()) BarraInicio(vm, ui, menu) { menu = !menu }
             // La barra sube y baja en vez de aparecer de golpe.
             AnimatedVisibility(

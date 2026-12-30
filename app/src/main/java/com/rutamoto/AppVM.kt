@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.min
 
@@ -698,12 +699,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
                     // no responde, no hay que empezar a buscar una segunda vez.
                     val telefono = async { Net.delTelefono(app, t, posicion) }
                     val online = Net.sugerir(t, posicion)
-                    val red = if (online.isNotEmpty()) {
-                        telefono.cancel()
-                        online
-                    } else {
-                        telefono.await()
-                    }
+                    // Se juntan las dos fuentes: el teléfono suele hallar lo cercano
+                    // aunque Photon solo conteste con lugares de lejos.
+                    val delEquipo = withTimeoutOrNull(if (online.isEmpty()) 6000L else 1500L) { telefono.await() }
+                    if (delEquipo == null) telefono.cancel()
+                    val red = online + delEquipo.orEmpty()
                     // Mostrar primero las coincidencias de texto; la categoría cercana
                     // puede terminar después y completar la lista.
                     _ui.update { it.copy(sugerencias = ordenar(t, red, emptyList())) }
