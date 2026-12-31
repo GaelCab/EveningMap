@@ -214,6 +214,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     init {
         habla.activo = prefs.voz
+        habla.clave = { ev.claveGemini.ifBlank { Cuenta.claveEv(app)?.also { ev.claveGemini = it }.orEmpty() } }
         viewModelScope.launch { Avisos.flujo.collect { onAvisoApp(it) } }
         detector.encender(prefs.choqueOn)
         Nube.equipo = prefs.idEquipo
@@ -879,6 +880,14 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             claveGemini = guardado.getString("gemini", "") ?: ""
             claveTomTom = guardado.getString("tomtom", "") ?: ""
         }
+    }
+
+    fun abrirMusica(cual: String): String {
+        val pkg = if (cual.contains("you", true)) "com.google.android.apps.youtube.music" else "com.spotify.music"
+        if (app.packageManager.getLaunchIntentForPackage(pkg) == null) return "Esa app no está instalada."
+        elegirAppMusica(pkg)
+        abrirApp(app, pkg)
+        return "Abierta."
     }
 
     fun setEvActivo(v: Boolean) {

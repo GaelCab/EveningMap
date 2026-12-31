@@ -11,6 +11,7 @@ import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -67,8 +68,10 @@ class EvCliente(private val vm: AppVM) {
     private var pendiente: String? = null
     private var lugares = emptyList<Lugar>()
     private var ultimoTuyo: Boolean? = null
-    private val porDecir = StringBuilder()
-    private var esperaVoz: Job? = null
+    private val cola = LinkedBlockingQueue<ByteArray>()
+    private var altavoz: Thread? = null
+    /** El usuario calló a Ev: se descarta lo que falte de esa respuesta. */
+    private var mudo = false
     /** Volumen del micrófono (0 a 1), para las ondas. */
     val nivel = MutableStateFlow(0f)
     /** Accesorio que Ev trae puesto según lo que está haciendo. */
@@ -81,29 +84,10 @@ class EvCliente(private val vm: AppVM) {
         quitaTema = ambito.launch { delay(9000); tema.value = TemaEv.NINGUNO }
     }
 
-    /** Lee con la voz de las indicaciones las frases que ya estén completas. */
-    private fun hablar(todo: Boolean) {
-        val corte = if (todo) porDecir.length else Regex("[.!?…](?=\\s)").findAll(porDecir).lastOrNull()?.let { it.range.last + 1 } ?: 0
-        if (corte == 0) return
-        val frase = porDecir.substring(0, corte).replace("*", "").trim()
-        porDecir.delete(0, corte)
-        if (frase.isNotEmpty()) vm.habla.decir(frase, interrumpir = false, forzar = true)
-    }
-
-    private fun terminarAlCallar() {
-        esperaVoz?.cancel()
-        esperaVoz = ambito.launch {
-            delay(600)
-            while (vm.habla.ocupada()) delay(200)
-            estado.value = base()
-        }
-    }
-
     fun callar() {
-        porDecir.clear()
-        esperaVoz?.cancel()
-        if (estado.value == EstadoEv.RESPONDE) vm.habla.callar()
-        estado.value = base()
+        cola.clear()
+        if (!turnoTerminado) mudo = true
+        if (estado.value == EstadoEv.RESPONDE) estado.value = base()
     }
 
     private fun anotar(tu: Boolean, t: String) {
@@ -156,21 +140,21 @@ class EvCliente(private val vm: AppVM) {
         pendiente = null
         ws?.close(1000, null)
         ws = null
-        porDecir.clear()
-        esperaVoz?.cancel()
-        // Solo se corta la voz si es Ev quien habla: una indicación del mapa no se toca.
-        if (estado.value == EstadoEv.RESPONDE) vm.habla.callar()
+        mudo = false
+        cola.clear()
+        altavoz?.interrupt()
+        altavoz = null
         nivel.value = 0f
         estado.value = EstadoEv.REPOSO
     }
 
     private fun configuracion(): String {
         // Cada parámetro es nombre to tipo; todos son obligatorios.
-        fun funcion(nombre: String, desc: String, vararg params: Pair<String, String>) =
+        fun funcion(nombre: String, desc: String, vararg params: Pair<String, String>, opcional: Boolean = false) =
             JSONObject().put("name", nombre).put("description", desc).apply {
                 if (params.isNotEmpty()) put("parameters", JSONObject().put("type", "OBJECT")
                     .put("properties", JSONObject().also { o -> params.forEach { o.put(it.first, JSONObject().put("type", it.second)) } })
-                    .put("required", JSONArray(params.map { it.first })))
+                    .put("required", JSONArray(if (opcional) emptyList() else params.map { it.first })))
             }
         val numero = "numero" to "INTEGER"
         val funciones = JSONArray()
@@ -188,32 +172,39 @@ class EvCliente(private val vm: AppVM) {
             .put(funcion("musica", "Controla la música. accion: reproducir, pausar, siguiente o anterior.", "accion" to "STRING"))
             .put(funcion("ajustar", "Prende o apaga una opción. opcion: voz, sin_autopistas, sin_peajes, sin_tierra, modo_guantes, noche_automatica, rumbo_arriba, tarjeta_musica, solo_mapa, avisos, leer_avisos, rodada_paradas, detector_choque, escuchar_oye_ev, ev.", "opcion" to "STRING", "activado" to "BOOLEAN"))
             .put(funcion("cambiar_tema", "tema: auto, oscuro o claro.", "tema" to "STRING"))
-            .put(funcion("abrir_pantalla", "Abre una pantalla. pantalla: mapa, ev, ajustes, favoritos, musica, historial, moto, peligros, grupo o seguridad.", "pantalla" to "STRING"))
+            .put(funcion("abrir_pantalla", "Abre una pantalla. pantalla: mapa, ev, ajustes, detalles_de_ruta, avisos, marcador, parada, favoritos, musica, historial, moto, peligros, grupo o seguridad.", "pantalla" to "STRING"))
             .put(funcion("guardar", "Guarda en favoritos el destino actual (que: favorito) o la ruta actual (que: ruta).", "que" to "STRING"))
             .put(funcion("ir_a_favorito", "Traza la ruta a un favorito guardado.", "nombre" to "STRING"))
             .put(funcion("centrar_mapa", "Centra el mapa en el usuario."))
             .put(funcion("estado_app", "Lee todas las opciones actuales, gasolina, favoritos, rutas guardadas, recorridos, paradas, rodada y seguridad. Úsala antes de cambiar algo si dudas."))
-            .put(funcion("gasolina", "Cálculo de gasolina. accion: activar (valor = km por litro; 0 si no lo dijo), desactivar, tanque (valor = litros de capacidad), nivel (valor = porcentaje que queda), cargar (litros), lleno, sumar_km, iniciar_prueba (litros echados), terminar_prueba (litros gastados), cancelar_prueba.", "accion" to "STRING", "valor" to "NUMBER"))
+            .put(funcion("gasolina", "Configura o actualiza la gasolina. Manda TODOS los datos que haya dicho el usuario en una sola llamada. tanque_litros: capacidad del tanque. km_por_litro: rendimiento (enciende el cálculo). porcentaje: cuánto le queda (medio = 50, lleno = 100). accion opcional: cargar (con litros), lleno, sumar_km (con km), iniciar_prueba (con litros), terminar_prueba (con litros), cancelar_prueba, desactivar.",
+                "tanque_litros" to "NUMBER", "km_por_litro" to "NUMBER", "porcentaje" to "NUMBER", "accion" to "STRING", "litros" to "NUMBER", "km" to "NUMBER", opcional = true))
             .put(funcion("limite_velocidad", "Aviso de velocidad en km/h; 0 lo apaga.", "kmh" to "INTEGER"))
             .put(funcion("personalizar", "opcion: mapa (valor: 3d, satelite o claro), marcador (${FORMAS.joinToString(", ")}), color_marcador (morado, naranja, lima, cian, rosa, blanco) o nombre.", "opcion" to "STRING", "valor" to "STRING"))
-            .put(funcion("administrar", "Favoritos, rutas guardadas y recorridos. accion: renombrar_favorito, borrar_favorito, cargar_ruta, borrar_ruta, grabar_recorrido, terminar_recorrido, ver_recorridos, borrar_ultimo_recorrido. nombre y nuevo pueden ir vacíos si no aplican.", "accion" to "STRING", "nombre" to "STRING", "nuevo" to "STRING"))
+            .put(funcion("administrar", "Favoritos, rutas guardadas y recorridos. accion: renombrar_favorito, borrar_favorito, cargar_ruta, borrar_ruta, renombrar_ruta, grabar_recorrido, terminar_recorrido, ver_recorridos, borrar_ultimo_recorrido. nombre y nuevo pueden ir vacíos si no aplican.", "accion" to "STRING", "nombre" to "STRING", "nuevo" to "STRING"))
             .put(funcion("paradas_y_rutas", "accion: elegir_ruta (alterna número), quitar_parada, subir_parada (números desde 1).", "accion" to "STRING", numero))
             .put(funcion("rodada", "Rodada en grupo. accion: crear, unirse (texto = código), salir, compartir_ruta, mensaje (texto), aceptar_ruta, ignorar_ruta.", "accion" to "STRING", "texto" to "STRING"))
             .put(funcion("seguridad", "accion: agregar_contacto (nombre y telefono), quitar_contacto (nombre), simulacro. El detector de choque se prende o apaga con ajustar.", "accion" to "STRING", "nombre" to "STRING", "telefono" to "STRING"))
             .put(funcion("aviso_de_app", "Permite o quita los avisos de una app instalada.", "app" to "STRING", "permitida" to "BOOLEAN"))
+            .put(funcion("cerrar_tarjetas", "Cierra avisos, lista de lugares, resumen o alerta que estén en pantalla."))
+            .put(funcion("votar_alerta", "Responde la alerta de peligro visible. sigue_ahi: verdadero o falso.", "sigue_ahi" to "BOOLEAN"))
+            .put(funcion("cancelar_alerta_de_choque", "Cancela la cuenta regresiva de choque porque el usuario dice que está bien."))
+            .put(funcion("abrir_musica", "Elige y abre la app de música. app: spotify o youtube.", "app" to "STRING"))
             .put(funcion("confirmar", "Ejecuta la acción delicada pendiente. Solo después de que el usuario conteste que sí."))
             .put(funcion("cancelar_confirmacion", "Descarta la acción pendiente."))
             .put(funcion("info_viaje", "Destino, distancia y tiempo restantes y velocidad actual."))
             .put(funcion("trafico_y_accidentes", "Incidentes de tráfico y reportes de peligro a menos de 15 km."))
         val instrucciones = "Eres Ev, asistente de un motociclista dentro de Evening Map. Habla en español de México, natural y muy breve. " +
             "Usa las herramientas para cualquier dato de lugares, rutas o tráfico; nunca los inventes. Si una falla o falta, dilo. " +
-            "Cuando te pidan hacer algo en la app, hazlo con la herramienta que corresponda y confirma en una frase." +
+            "Cuando te pidan hacer algo en la app, hazlo con la herramienta que corresponda y confirma en una frase. " +
+            "Nunca digas que algo quedó hecho sin haber usado la herramienta: repite solo lo que ella responde y, si dice que falta un dato, pídelo." +
             vm.ui.value.nombre.filter { it.isLetterOrDigit() || it == ' ' }.trim().let {
                 if (it.isBlank()) "" else " El usuario se llama $it; háblale por su nombre de vez en cuando."
             }
         return JSONObject().put("setup", JSONObject()
             .put("model", MODELO)
-            .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
+            .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
+                .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", VOZ_EV)))))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instrucciones))))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", funciones)))
             .put("inputAudioTranscription", JSONObject())
@@ -258,27 +249,50 @@ class EvCliente(private val vm: AppVM) {
                 }
             }
             val c = m.optJSONObject("serverContent") ?: return
-            if (c.optBoolean("interrupted")) porDecir.clear()
+            if (c.optBoolean("interrupted")) { cola.clear(); mudo = false }
             c.optJSONObject("inputTranscription")?.let { anotar(true, it.optString("text")); oiAlUsuario() }
-            // El audio de Gemini se ignora: se lee el texto con la voz del teléfono.
-            c.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
-                anotar(false, it)
-                esperaVoz?.cancel()
-                turnoTerminado = false
-                estado.value = EstadoEv.RESPONDE
-                porDecir.append(it)
-                hablar(false)
+            c.optJSONObject("outputTranscription")?.let { anotar(false, it.optString("text")) }
+            c.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { p ->
+                for (i in 0 until p.length()) {
+                    val datos = p.getJSONObject(i).optJSONObject("inlineData")?.optString("data") ?: continue
+                    turnoTerminado = false
+                    if (mudo) continue
+                    estado.value = EstadoEv.RESPONDE
+                    reproducir(Base64.decode(datos, Base64.DEFAULT))
+                }
             }
             if (c.optBoolean("turnComplete")) {
                 turnoTerminado = true
+                mudo = false
                 if (accionPendiente != null) yaPregunto = true
                 ultimoTuyo = null
                 gesticular(AnimoEv.FELIZ)
-                hablar(true)
-                terminarAlCallar()
+                if (cola.isEmpty()) estado.value = base()
             }
         } catch (e: Exception) {
             aviso("Respuesta no reconocida de Gemini.")
+        }
+    }
+
+    private fun reproducir(pcm: ByteArray) {
+        cola.put(pcm)
+        if (altavoz?.isAlive == true) return
+        altavoz = thread {
+            val pista = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(24000).build()
+            try {
+                pista.play()
+                while (true) {
+                    val b = cola.poll(400, TimeUnit.MILLISECONDS)
+                    if (b != null) pista.write(b, 0, b.size)
+                    else if (turnoTerminado && estado.value == EstadoEv.RESPONDE) estado.value = base()
+                }
+            } catch (e: InterruptedException) {
+            } finally {
+                pista.release()
+            }
         }
     }
 
@@ -307,7 +321,7 @@ class EvCliente(private val vm: AppVM) {
                 while (microfono.value) {
                     val n = g.read(trozo, 0, trozo.size)
                     if (n <= 0) break
-                    // Mientras suena una voz se manda silencio, para que Ev no se oiga a sí mismo.
+                    // Mientras suena una indicación se manda silencio, para que Ev no la tome como orden.
                     val sonando = vm.habla.ocupada()
                     if (sonando) trozo.fill(0, 0, n)
                     var suma = 0.0
@@ -428,6 +442,10 @@ class EvCliente(private val vm: AppVM) {
                     "mapa" -> Panel.Ninguno
                     "ev" -> Panel.Ev
                     "ajustes" -> Panel.Ajustes
+                    "detalles_de_ruta" -> Panel.Detalles
+                    "avisos" -> Panel.Apps
+                    "marcador" -> Panel.Icono
+                    "parada" -> Panel.Parada
                     "favoritos" -> Panel.Favoritos
                     "musica" -> Panel.Musica
                     "historial" -> Panel.Historial
@@ -461,7 +479,7 @@ class EvCliente(private val vm: AppVM) {
                 "Destino: ${d.nombre}. $falta Velocidad: ${s.velKmh.toInt()} km/h."
             }
             "estado_app" -> estadoApp()
-            "gasolina" -> gasolina(a.getString("accion"), a.optDouble("valor", 0.0).toFloat())
+            "gasolina" -> gasolina(a)
             "limite_velocidad" -> { vm.setLimiteVel(a.getInt("kmh").coerceIn(0, 200)); "Listo." }
             "personalizar" -> personalizar(a.getString("opcion"), a.getString("valor"))
             "administrar" -> administrar(a.getString("accion"), a.optString("nombre"), a.optString("nuevo"))
@@ -478,6 +496,13 @@ class EvCliente(private val vm: AppVM) {
             "rodada" -> rodada(a.getString("accion"), a.optString("texto"))
             "seguridad" -> seguridad(a.getString("accion"), a.optString("nombre"), a.optString("telefono"))
             "aviso_de_app" -> vm.permitirAvisos(a.getString("app"), a.getBoolean("permitida"))
+            "cerrar_tarjetas" -> {
+                vm.cerrarGasolina(); vm.cerrarResumen(); vm.cerrarAlerta(); vm.cerrarCercanos(); vm.cerrarVersion()
+                "Listo."
+            }
+            "votar_alerta" -> s.alerta?.let { vm.votar(it, a.getBoolean("sigue_ahi")); "Anotado." } ?: "No hay alerta en pantalla."
+            "cancelar_alerta_de_choque" -> if (s.cuentaChoque < 0) "No hay alerta de choque activa." else { vm.cancelarChoque(); "Alerta cancelada." }
+            "abrir_musica" -> vm.abrirMusica(a.getString("app"))
             "confirmar" -> if (!respondio) "Todavía no contesta el usuario. Pregúntale y espera." else confirmar()
             "cancelar_confirmacion" -> cancelarConfirmacion()
             "trafico_y_accidentes" -> {
@@ -507,32 +532,35 @@ class EvCliente(private val vm: AppVM) {
         ).joinToString("\n")
     }
 
-    private fun gasolina(accion: String, v: Float): String {
-        val s = vm.ui.value
-        when (accion) {
-            "activar" -> {
-                val r = if (v > 0f) v else if (s.rendimiento > 0f) s.rendimiento else s.rendimientoMedido
-                if (r <= 0f) return "Falta el rendimiento. Pregunta cuántos kilómetros por litro da la moto."
-                vm.setRendimiento(r)
-                return "Cálculo activado con ${vm.ui.value.rendimiento} km/L y tanque de ${s.tanque} L."
-            }
-            "desactivar" -> vm.setRendimiento(0f)
-            "tanque" -> if (v < 1f) return "¿De cuántos litros es el tanque?" else vm.setTanque(v)
-            "nivel" -> vm.setNivel((v / 100f).coerceIn(0f, 1f))
-            "cargar" -> if (v <= 0f) return "¿Cuántos litros cargó?" else vm.cargarGasolina(v, false)
+    private fun gasolina(a: JSONObject): String {
+        fun dato(n: String) = a.optDouble(n, -1.0).toFloat()
+        val tanque = dato("tanque_litros")
+        val rendimiento = dato("km_por_litro")
+        val porcentaje = dato("porcentaje")
+        val litros = dato("litros")
+        // En este orden: el nivel se calcula sobre el tanque nuevo.
+        if (tanque >= 1f) vm.setTanque(tanque)
+        if (rendimiento > 0f) vm.setRendimiento(rendimiento)
+        if (porcentaje >= 0f) vm.setNivel((porcentaje / 100f).coerceIn(0f, 1f))
+        var nota = ""
+        when (a.optString("accion")) {
+            "cargar" -> if (litros > 0f) vm.cargarGasolina(litros, false) else nota = "Falta cuántos litros cargó."
             "lleno" -> vm.cargarGasolina(0f, true)
-            "sumar_km" -> vm.sumarKm(v)
-            "iniciar_prueba" -> if (v <= 0f) return "¿Cuántos litros echó?" else vm.iniciarPrueba(v)
-            "terminar_prueba" -> {
-                if (s.pruebaLitros <= 0f) return "No hay prueba en curso."
-                vm.terminarPrueba(if (v > 0f) v else s.pruebaLitros)
-                val u = vm.ui.value
-                return if (u.pruebaLitros <= 0f) "Resultado: ${u.rendimientoMedido} km/L." else u.aviso ?: "No se pudo calcular."
+            "sumar_km" -> vm.sumarKm(dato("km"))
+            "iniciar_prueba" -> if (litros > 0f) vm.iniciarPrueba(litros) else nota = "Falta cuántos litros echó."
+            "terminar_prueba" -> if (vm.ui.value.pruebaLitros <= 0f) nota = "No hay prueba en curso." else {
+                vm.terminarPrueba(if (litros > 0f) litros else vm.ui.value.pruebaLitros)
+                if (vm.ui.value.pruebaLitros > 0f) nota = vm.ui.value.aviso ?: "No se pudo calcular."
+                else nota = "La prueba dio ${vm.ui.value.rendimientoMedido} km/L."
             }
             "cancelar_prueba" -> vm.cancelarPrueba()
-            else -> return "Acción desconocida."
+            "desactivar" -> vm.setRendimiento(0f)
         }
-        return "Listo."
+        val s = vm.ui.value
+        val estado = "Tanque de ${s.tanque} L con ${String.format(java.util.Locale.US, "%.1f", s.litros)} L. " +
+            if (s.rendimiento > 0f) "Rendimiento ${s.rendimiento} km/L, alcanza unos ${(s.litros * s.rendimiento).toInt()} km."
+            else "El cálculo sigue APAGADO: falta saber cuántos km por litro da la moto. Pregúntalo."
+        return "$nota $estado".trim()
     }
 
     private fun personalizar(opcion: String, valor: String): String {
@@ -557,6 +585,7 @@ class EvCliente(private val vm: AppVM) {
         val fav = s.favoritos.indexOfFirst { coincide(it.nombre) }
         val ruta = s.rutasGuardadas.indexOfFirst { coincide(it.nombre) }
         return when (accion) {
+            "renombrar_ruta" -> if (ruta < 0 || nuevo.isBlank()) "No encontré la ruta o falta el nombre nuevo." else { vm.renombrarRuta(ruta, nuevo); "Renombrada." }
             "renombrar_favorito" -> if (fav < 0 || nuevo.isBlank()) "No encontré el favorito o falta el nombre nuevo." else { vm.renombrarFavorito(fav, nuevo); "Renombrado." }
             "borrar_favorito" -> if (fav < 0) "No encontré ese favorito." else s.favoritos[fav].let { f ->
                 pedirSi("borrar el favorito ${f.nombre}") {

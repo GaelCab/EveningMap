@@ -8,12 +8,10 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -162,35 +160,87 @@ fun BoxScope.EvFlotante(vm: AppVM, ui: Ui) {
     // La misma escala reducida que el resto de la interfaz.
     val densidad = LocalDensity.current
     val chica = Density(densidad.density * (if (ui.guantes) 0.9f else 0.76f), minOf(densidad.fontScale, 1f))
+    var mx by remember { mutableFloatStateOf(0f) }
+    var my by remember { mutableFloatStateOf(0f) }
+    var historial by remember { mutableStateOf(false) }
+    var teclado by remember { mutableStateOf(false) }
+    var texto by remember { mutableStateOf("") }
+    // Al hablarle (también con "Oye Ev") crece solo; sobre un panel abierto no estorba.
+    val chateando = abierto || porConfirmar != null || (estado != EstadoEv.REPOSO && ui.panel == Panel.Ninguno)
 
-    if (!abierto) {
-        if (ui.panel == Panel.Ninguno) EvOrbe(estado, animo, tema, nivel, 104.dp, Modifier
+    if (!chateando) {
+        if (ui.panel == Panel.Ninguno) EvOrbe(estado, animo, tema, nivel, 96.dp, Modifier
             .align(Alignment.CenterStart)
             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
             .pointerInput(Unit) { detectDragGestures { c, d -> c.consume(); x += d.x; y += d.y } }
             .clickable(interactionSource = null, indication = null, onClickLabel = "Abrir Ev") { ev.abierto.value = true }, chico = true)
-        // Hablando sin abrir la conversación: una tarjeta chica dice qué está pasando.
-        if (estado != EstadoEv.REPOSO || porConfirmar != null) CompositionLocalProvider(LocalDensity provides chica) {
-            Row(
-                Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
-                    .fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(Color(0xF5120B24))
-                    .border(1.dp, Brush.horizontalGradient(listOf(EvLila, EvVioleta.copy(alpha = 0.2f))), RoundedCornerShape(36.dp))
-                    .clickable { ev.abierto.value = true }.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        return
+    }
+    fun cerrar() {
+        ev.callar()
+        if (ev.microfono.value) ev.alternarMicrofono()
+        ev.cancelarConfirmacion()
+        ev.abierto.value = false
+    }
+    BackHandler { cerrar() }
+    fun enviar() { if (texto.isNotBlank()) conClave { ev.escribir(texto.trim()); texto = "" } }
+
+    // Ev grande flotando sobre el mapa con su globo; se arrastra desde el gato.
+    CompositionLocalProvider(LocalDensity provides chica) {
+        Column(
+            Modifier.align(Alignment.BottomCenter)
+                .offset { IntOffset(mx.roundToInt(), my.roundToInt()) }
+                .windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
+                .widthIn(max = 520.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val bajo = LocalConfiguration.current.screenHeightDp < 500
+            EvOrbe(estado, animo, tema, nivel, if (bajo) 110.dp else 190.dp, Modifier
+                .pointerInput(Unit) { detectDragGestures { c, d -> c.consume(); mx += d.x; my += d.y } }, tocable = true)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xF2171226))
+                    .border(1.dp, Color(0x559D71E8), RoundedCornerShape(30.dp))
+                    .clickable(interactionSource = null, indication = null) {}
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                EvOrbe(estado, animo, tema, nivel, 72.dp, chico = true)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    T(estado.texto, 13, true, EvLila)
-                    chat.lastOrNull()?.let { T(it.second.takeLast(120), 17, false, EvBlanco, maxLines = 3) }
-                    porConfirmar?.let { Confirmacion(ev, it) }
+                val tuyo = chat.lastOrNull { it.first }?.second
+                val suyo = chat.lastOrNull()?.takeIf { !it.first }?.second
+                if (historial && chat.isNotEmpty()) {
+                    val lista = rememberLazyListState()
+                    LaunchedEffect(chat) { lista.scrollToItem(chat.lastIndex, 10000) }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (bajo) 90.dp else 240.dp), lista, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(chat) { (tu, t) -> T((if (tu) "Tú: " else "Ev: ") + t, 16, false, if (tu) EvLila else EvBlanco) }
+                    }
+                } else {
+                    T(tuyo ?: estado.texto, 14, false, EvLila, maxLines = 2)
+                    val rodar = rememberScrollState()
+                    LaunchedEffect(suyo) { delay(50); rodar.animateScrollTo(rodar.maxValue) }
+                    Box(Modifier.fillMaxWidth().heightIn(max = if (bajo) 60.dp else 110.dp).verticalScroll(rodar)) {
+                        T(suyo ?: if (chat.isEmpty()) "¿Qué hacemos?" else estado.texto, 19, false, EvBlanco)
+                    }
+                }
+                porConfirmar?.let { Confirmacion(ev, it) }
+                if (teclado) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(texto, { texto = it }, Modifier.weight(1f), singleLine = true,
+                        textStyle = TextStyle(color = EvBlanco), shape = CircleShape,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { enviar() }),
+                        placeholder = { T("Escríbele a Ev…", 15, false, Color(0xFFB3A6D1)) })
+                    Redondel(Icons.Outlined.Send, "Enviar", true) { enviar() }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Redondel(Icons.Outlined.Keyboard, "Teclado", teclado) { teclado = !teclado; ev.abierto.value = true }
+                    Redondel(Icons.Outlined.History, "Conversación", historial) { historial = !historial; ev.abierto.value = true }
+                    Redondel(if (micro) Icons.Outlined.Stop else Icons.Outlined.Mic, if (micro) "Detener voz" else "Hablar", true, 68.dp) {
+                        ev.abierto.value = true
+                        hablar()
+                    }
+                    Redondel(Icons.Outlined.VolumeOff, "Callar a Ev") { ev.callar() }
+                    Redondel(Icons.Outlined.Close, "Cerrar") { cerrar() }
                 }
             }
         }
-        return
-    }
-    BackHandler { ev.abierto.value = false }
-    CompositionLocalProvider(LocalDensity provides chica) {
-        EvPantalla(vm, ev, estado, animo, tema, nivel, chat, micro, porConfirmar, conClave, hablar)
     }
 }
 
@@ -198,17 +248,9 @@ private val EvVioleta = Color(0xFF9D71E8)
 private val EvLila = Color(0xFFD1B8FF)
 private val EvBlanco = Color(0xFFF4EEFF)
 
-private val ATAJOS = listOf(
-    Triple("Gasolina en mi camino", Icons.Outlined.LocalGasStation, "Gasolineras en mi camino"),
-    Triple("¿Cuánto falta?", Icons.Outlined.Route, "¿Cuánto me falta?"),
-    Triple("Modo claro", Icons.Outlined.LightMode, "Pon el modo claro"),
-    Triple("Bloquear adelante", Icons.Outlined.Block, "Bloquea adelante"),
-    Triple("Siguiente canción", Icons.Outlined.MusicNote, "Pon la siguiente canción")
-)
-
 /** Botón redondo de vidrio. */
 @Composable
-private fun Redondel(icono: ImageVector, nombre: String, activo: Boolean = false, tam: Dp = 56.dp, onClick: () -> Unit) {
+private fun Redondel(icono: ImageVector, nombre: String, activo: Boolean = false, tam: Dp = 52.dp, onClick: () -> Unit) {
     Box(
         Modifier.size(tam).clip(CircleShape)
             .background(if (activo) EvVioleta else Color(0x1FFFFFFF))
@@ -216,122 +258,6 @@ private fun Redondel(icono: ImageVector, nombre: String, activo: Boolean = false
             .clickable(onClickLabel = nombre, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Icon(icono, contentDescription = nombre, tint = EvBlanco, modifier = Modifier.size(tam * 0.46f)) }
-}
-
-/** La conversación a pantalla completa: Ev al centro, lo que dice en grande y el micrófono abajo. */
-@Composable
-private fun BoxScope.EvPantalla(
-    vm: AppVM, ev: EvCliente, estado: EstadoEv, animo: AnimoEv?, tema: TemaEv, nivel: Float,
-    chat: List<Pair<Boolean, String>>, micro: Boolean, porConfirmar: String?,
-    conClave: (() -> Unit) -> Unit, hablar: () -> Unit
-) {
-    var historial by remember { mutableStateOf(false) }
-    var teclado by remember { mutableStateOf(false) }
-    var texto by remember { mutableStateOf("") }
-    val deriva by rememberInfiniteTransition(label = "fondo").animateFloat(0f, 1f, infiniteRepeatable(tween(9000), RepeatMode.Reverse), label = "deriva")
-    fun enviar() { if (texto.isNotBlank()) conClave { ev.escribir(texto.trim()); texto = "" } }
-
-    BoxWithConstraints(
-        Modifier.matchParentSize().background(Color(0xFF0A0714))
-            .drawBehind {
-                val a = Offset(size.width * (0.1f + 0.3f * deriva), size.height * 0.18f)
-                val b = Offset(size.width * (0.95f - 0.3f * deriva), size.height * 0.78f)
-                drawCircle(Brush.radialGradient(listOf(Color(0x665B2FB8), Color.Transparent), a, size.width * 0.9f), size.width * 0.9f, a)
-                drawCircle(Brush.radialGradient(listOf(Color(0x44304CC4), Color.Transparent), b, size.width * 0.8f), size.width * 0.8f, b)
-            }
-            .clickable(interactionSource = null, indication = null) {}
-            .windowInsetsPadding(WindowInsets.safeDrawing).padding(18.dp)
-    ) {
-        val bajo = maxHeight < 560.dp
-        val orbe = if (historial || teclado) 130.dp else if (bajo) 150.dp else 270.dp
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Redondel(Icons.Outlined.KeyboardArrowDown, "Cerrar") { ev.abierto.value = false }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Row(
-                        Modifier.clip(CircleShape).background(Color(0x1FFFFFFF)).padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(Modifier.size(9.dp).background(if (estado == EstadoEv.REPOSO) EvVioleta else Color(0xFFB6FF2E), CircleShape))
-                        T("Ev · " + estado.texto, 15, true, EvBlanco, maxLines = 1)
-                    }
-                }
-                Redondel(Icons.Outlined.History, "Conversación", historial) { historial = !historial }
-                Redondel(Icons.Outlined.Tune, "Opciones de Ev") { ev.abierto.value = false; vm.panel(Panel.Ev) }
-            }
-
-            if (!bajo || (!historial && !teclado)) EvOrbe(estado, animo, tema, nivel, orbe, tocable = true)
-
-            if (historial) {
-                val lista = rememberLazyListState()
-                LaunchedEffect(chat) { if (chat.isNotEmpty()) lista.scrollToItem(chat.lastIndex, 10000) }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f), lista, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(chat) { (tu, t) ->
-                        Box(Modifier.fillMaxWidth(), contentAlignment = if (tu) Alignment.CenterEnd else Alignment.CenterStart) {
-                            T(t, 17, false, EvBlanco, Modifier.fillMaxWidth(0.85f).clip(RoundedCornerShape(22.dp))
-                                .background(if (tu) Color(0x885B35A8) else Color(0x1FFFFFFF))
-                                .padding(horizontal = 16.dp, vertical = 12.dp))
-                        }
-                    }
-                }
-            } else {
-                // Subtítulos: lo último que dijiste en chico y la respuesta en grande.
-                val rodar = rememberScrollState()
-                LaunchedEffect(chat) { delay(50); rodar.animateScrollTo(rodar.maxValue) }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rodar), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val tuyo = chat.lastOrNull { it.first }?.second
-                    val suyo = chat.lastOrNull()?.takeIf { !it.first }?.second
-                    if (chat.isEmpty()) {
-                        Text("¿A dónde rodamos?", color = EvBlanco, fontSize = 30.sp, fontFamily = Letra, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        Text("Toca el micrófono o pídeme lo que sea de la app", color = EvLila, fontSize = 16.sp, fontFamily = Letra, textAlign = TextAlign.Center)
-                    } else {
-                        tuyo?.let { Text("“$it”", color = EvLila, fontSize = 16.sp, fontFamily = Letra, textAlign = TextAlign.Center) }
-                        suyo?.let { Text(it, color = EvBlanco, fontSize = if (it.length > 140) 20.sp else 26.sp, lineHeight = if (it.length > 140) 27.sp else 33.sp, fontFamily = Letra, textAlign = TextAlign.Center) }
-                    }
-                }
-            }
-
-            porConfirmar?.let { Confirmacion(ev, it) }
-
-            if (!bajo && !historial && !teclado) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ATAJOS.forEach { (nombre, icono, frase) ->
-                    Column(
-                        Modifier.width(128.dp).height(96.dp).clip(RoundedCornerShape(24.dp))
-                            .background(Brush.linearGradient(listOf(Color(0x33D1B8FF), Color(0x0FFFFFFF))))
-                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
-                            .clickable(onClickLabel = nombre) { conClave { ev.escribir(frase) } }.padding(12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Icon(icono, null, tint = EvLila, modifier = Modifier.size(28.dp))
-                        T(nombre, 14, true, EvBlanco, maxLines = 2)
-                    }
-                }
-            }
-
-            if (teclado) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(texto, { texto = it }, Modifier.weight(1f), singleLine = true,
-                    textStyle = TextStyle(color = EvBlanco), shape = CircleShape,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { enviar() }),
-                    placeholder = { T("Escríbele a Ev…", 15, false, Color(0xFFB3A6D1)) })
-                Redondel(Icons.Outlined.Send, "Enviar", true) { enviar() }
-            }
-
-            Row(
-                Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x22FFFFFF), CircleShape).padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp)
-            ) {
-                Redondel(Icons.Outlined.Keyboard, "Teclado", teclado) { teclado = !teclado }
-                val crece by animateFloatAsState(if (micro) 1f + nivel * 0.18f else 1f, tween(120), label = "micro")
-                Box(
-                    Modifier.size(88.dp).graphicsLayer { scaleX = crece; scaleY = crece }.clip(CircleShape)
-                        .background(Brush.linearGradient(if (micro) listOf(Color(0xFFFF6B8B), Color(0xFFB83280)) else listOf(Color(0xFFB794FF), Color(0xFF5B35D8))))
-                        .clickable(onClickLabel = if (micro) "Detener voz" else "Hablar") { hablar() },
-                    contentAlignment = Alignment.Center
-                ) { Icon(if (micro) Icons.Outlined.Stop else Icons.Outlined.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(42.dp)) }
-                Redondel(Icons.Outlined.VolumeOff, "Callar a Ev") { ev.callar() }
-            }
-        }
-    }
 }
 
 /** Lo delicado (borrar, compartir, quitar protecciones) se confirma a voz o con estos botones. */

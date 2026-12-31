@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Ejecuta la acción solo si Ev tiene clave; si no, deja el motivo en la conversación. */
@@ -69,10 +68,6 @@ fun PanelEv(vm: AppVM, ui: Ui) {
     var avanzado by remember { mutableStateOf(false) }
     val tema by ev.tema.collectAsState()
     val nivel by ev.nivel.collectAsState()
-    // El motor de voz tarda un momento en estar listo.
-    var voces by remember { mutableStateOf(vm.habla.voces()) }
-    var elegida by remember { mutableStateOf(vm.habla.vozElegida()) }
-    LaunchedEffect(Unit) { while (voces.isEmpty()) { delay(500); voces = vm.habla.voces() } }
     PanelContenedor("Ev", vm) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (ui.evActivo) {
@@ -88,17 +83,6 @@ fun PanelEv(vm: AppVM, ui: Ui) {
             FilaSwitch("Ev activado", "El gatito asistente sobre el mapa", ui.evActivo) { vm.setEvActivo(it) }
             if (ui.evActivo) {
                 FilaSwitch("Escuchar \"Oye Ev\"", "Le hablas sin tocar nada, con la app en pantalla", ui.evVoz) { vm.setEvVoz(it) }
-                Seccion("Voz de Ev y de las indicaciones")
-                if (voces.isEmpty()) T("Cargando las voces del teléfono…", 14, false, pal.texto.copy(alpha = 0.7f))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    voces.forEachIndexed { i, v ->
-                        Chip("Voz ${i + 1} · ${v.locale.country.ifBlank { "es" }}", v.name == elegida) {
-                            vm.habla.elegirVoz(v)
-                            elegida = v.name
-                            vm.habla.decir("Así sonaré. En doscientos metros, gira a la derecha.", forzar = true)
-                        }
-                    }
-                }
                 Seccion("Prueba a pedirle")
                 EJEMPLOS.forEach { frase ->
                     Chip(frase, false) {
