@@ -228,6 +228,12 @@ class Prefs(ctx: Context) {
         get() = p.getString("musicaApp", "") ?: ""
         set(v) { p.edit().putString("musicaApp", v).apply() }
 
+    var evActivo: Boolean
+        get() = p.getBoolean("evActivo", true)
+        set(v) { p.edit().putBoolean("evActivo", v).apply() }
+    var evVoz: Boolean
+        get() = p.getBoolean("evVoz", false)
+        set(v) { p.edit().putBoolean("evVoz", v).apply() }
     var miniMusica: Boolean
         get() = p.getBoolean("miniMusica", true)
         set(v) { p.edit().putBoolean("miniMusica", v).apply() }

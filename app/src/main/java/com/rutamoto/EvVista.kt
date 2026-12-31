@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -105,6 +106,11 @@ fun BoxScope.EvFlotante(vm: AppVM, ui: Ui) {
         ciclo?.addObserver(observador)
         onDispose { ciclo?.removeObserver(observador); ev.cerrar() }
     }
+    // Apagado: se corta la sesión y el micrófono, y no se dibuja nada.
+    if (!ui.evActivo) {
+        SideEffect { ev.cerrar() }
+        return
+    }
     val estado by ev.estado.collectAsState()
     val animo by ev.animo.collectAsState()
     val ambito = rememberCoroutineScope()
@@ -130,6 +136,28 @@ fun BoxScope.EvFlotante(vm: AppVM, ui: Ui) {
     var y by remember { mutableFloatStateOf(0f) }
     val permiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) ev.alternarMicrofono() }
 
+    var conMicro by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val pedirMicro = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { conMicro = it; if (!it) vm.setEvVoz(false) }
+    LaunchedEffect(ui.evVoz) {
+        conMicro = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (ui.evVoz && !conMicro) pedirMicro.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    // Se pausa mientras Ev piensa o habla, y cuando el micrófono ya es de "Hablar".
+    OyeEv(
+        activa = ui.evVoz && conMicro && !micro && estado != EstadoEv.PIENSA && estado != EstadoEv.RESPONDE,
+        onLlamado = {
+            Toast.makeText(ctx, "Ev te escucha…", Toast.LENGTH_SHORT).show()
+            ev.estado.value = EstadoEv.ESCUCHA
+            ambito.launch { delay(9000); if (ev.estado.value == EstadoEv.ESCUCHA && !ev.microfono.value) ev.estado.value = EstadoEv.REPOSO }
+        },
+        onOrden = { dicho ->
+            conClave { ev.escribir(dicho) }
+            // Sin clave no puede contestar: se abre para que se lea el porqué.
+            if (ev.claveGemini.isBlank() && !sesion) abierto = true
+        },
+        onFalla = { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show(); vm.setEvVoz(false) }
+    )
+
     if (!abierto) {
         if (ui.panel == Panel.Ninguno) Gatito(estado, animo, false, 82.dp, Modifier
             .align(Alignment.CenterStart).padding(start = 6.dp)
@@ -154,8 +182,15 @@ fun BoxScope.EvFlotante(vm: AppVM, ui: Ui) {
                 T("Ev", 22, true, blanco)
                 T(estado.texto, 14, false, Color(0xFFD1B8FF))
             }
-            Chip("Avanzado", ajustes) { ajustes = !ajustes }
             Chip("Cerrar", false) { abierto = false }
+        }
+        // En su propia fila: junto al nombre lo aplastaban y el estado salía letra por letra.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Avanzado", ajustes) { ajustes = !ajustes }
+            Chip("Apagar Ev", false) {
+                abierto = false
+                vm.setEvActivo(false)
+            }
         }
         if (ajustes) {
             var g by remember { mutableStateOf(ev.claveGemini) }

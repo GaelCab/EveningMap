@@ -170,6 +170,72 @@ object Net {
             lista
         }
 
+    /** Un punto cada [cada] metros de la línea, incluyendo el último. */
+    private fun muestrear(pts: List<LatLon>, cada: Double): List<LatLon> {
+        if (pts.size < 2) return pts
+        val out = arrayListOf(pts.first())
+        var acum = 0.0
+        for (i in 1 until pts.size) {
+            acum += dist(pts[i - 1], pts[i])
+            if (acum >= cada) { out.add(pts[i]); acum = 0.0 }
+        }
+        if (out.last() != pts.last()) out.add(pts.last())
+        return out
+    }
+
+    private fun linea(pts: List<LatLon>) = pts.joinToString(",") { "${it.lat},${it.lon}" }
+
+    /** Lugares de una categoría a no más de 600 m de [ruta], en el orden en que se van pasando. */
+    suspend fun enRuta(etiqueta: String, ruta: List<LatLon>): List<Lugar> = withContext(Dispatchers.IO) {
+        val largo = acumulados(ruta).lastOrNull() ?: return@withContext emptyList()
+        val clave = etiqueta.substringBefore(":")
+        val valor = etiqueta.substringAfter(":", "")
+        val osm = async {
+            try {
+                val q = "[out:json][timeout:15];nwr[\"$clave\"~\"^(${PARECIDOS[etiqueta] ?: valor})$\"]" +
+                    "(around:600,${linea(muestrear(ruta, maxOf(300.0, largo / 200)))});out center 300;"
+                delOverpass(q, clave, valor, 18000)
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        val denue = async { Denue.enPuntos(etiqueta, muestrear(ruta, maxOf(8000.0, largo / 12))) }
+        val acum = acumulados(ruta)
+        val enOrden = Denue.unir(osm.await(), denue.await())
+            .map { it to proyectarEnRuta(LatLon(it.lat, it.lon), ruta, acum) }
+            .filter { it.second.fuera <= 600 }
+            .sortedBy { it.second.recorrido }
+        // Con demasiados, se toman repartidos para cubrir todo el trayecto y no solo el principio.
+        val tramo = maxOf(1.0, largo / 10)
+        enOrden.groupBy { (it.second.recorrido / tramo).toInt() }
+            .flatMap { (_, l) -> l.sortedBy { it.second.fuera }.take(5) }
+            .sortedBy { it.second.recorrido }
+            .map { (l, p) ->
+                l.copy(detalle = "En ${fmtD(p.recorrido)} de tu ruta, a ${fmtD(p.fuera)}" + if (l.detalle.isBlank()) "" else " · ${l.detalle}")
+            }
+    }
+
+    /** Trazos de las calles que se llaman [nombre], junto a la ruta o alrededor de [cerca]. */
+    suspend fun calles(nombre: String, ruta: List<LatLon>, cerca: LatLon): List<List<LatLon>> = withContext(Dispatchers.IO) {
+        // Solo letras, números y espacios; las vocales valen con o sin acento.
+        val patron = Busqueda.limpio(nombre).replace(Regex("^\\s*((la|el) )?(calle|avenida|av|boulevard|blvd|calzada) "), "")
+            .replace(Regex("^\\s*(la|el|los|las) "), "").filter { it.isLetterOrDigit() || it == ' ' }.trim()
+        if (patron.length < 3) return@withContext emptyList()
+        val regex = patron.map { c ->
+            when (c) { 'a' -> "(a|á)"; 'e' -> "(e|é)"; 'i' -> "(i|í)"; 'o' -> "(o|ó)"; 'u' -> "(u|ú|ü)"; 'n' -> "(n|ñ)"; else -> c.toString() }
+        }.joinToString("")
+        val donde = if (ruta.size > 1) "around:500,${linea(muestrear(ruta, maxOf(300.0, (acumulados(ruta).last()) / 200)))}"
+        else "around:5000,${cerca.lat},${cerca.lon}"
+        val q = "[out:json][timeout:15];way[\"highway\"][\"name\"~\"$regex\",i]($donde);out geom 60;"
+        val elementos = JSONObject(get("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8"), 18000))
+            .optJSONArray("elements") ?: return@withContext emptyList()
+        (0 until elementos.length()).mapNotNull { i ->
+            val g = elementos.optJSONObject(i)?.optJSONArray("geometry") ?: return@mapNotNull null
+            (0 until g.length()).mapNotNull { g.optJSONObject(it) }.map { LatLon(it.getDouble("lat"), it.getDouble("lon")) }
+                .takeIf { it.size > 1 }
+        }
+    }
+
     /** Etiquetas de OpenStreetMap que cuentan como la misma categoría. */
     private val PARECIDOS = mapOf(
         "amenity:restaurant" to "restaurant|fast_food|food_court",
@@ -186,8 +252,12 @@ object Net {
         val q = "[out:json][timeout:8];" +
             "nwr[\"$clave\"~\"^(${PARECIDOS[etiqueta] ?: valor})$\"](around:15000,${cerca.lat},${cerca.lon});" +
             "out center 300;"
+        return delOverpass(q, clave, valor, 9000)
+    }
+
+    private fun delOverpass(q: String, clave: String, valor: String, espera: Int): List<Lugar> {
         val url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")
-        val elementos = JSONObject(get(url, 9000)).optJSONArray("elements") ?: return emptyList()
+        val elementos = JSONObject(get(url, espera)).optJSONArray("elements") ?: return emptyList()
         val out = ArrayList<Lugar>()
         for (i in 0 until elementos.length()) {
             val e = elementos.optJSONObject(i) ?: continue

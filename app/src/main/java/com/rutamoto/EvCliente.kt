@@ -98,20 +98,38 @@ class EvCliente(private val vm: AppVM) {
     }
 
     private fun configuracion(): String {
-        fun funcion(nombre: String, desc: String, param: String? = null, tipo: String = "STRING") =
+        // Cada parámetro es nombre to tipo; todos son obligatorios.
+        fun funcion(nombre: String, desc: String, vararg params: Pair<String, String>) =
             JSONObject().put("name", nombre).put("description", desc).apply {
-                if (param != null) put("parameters", JSONObject().put("type", "OBJECT")
-                    .put("properties", JSONObject().put(param, JSONObject().put("type", tipo)))
-                    .put("required", JSONArray().put(param)))
+                if (params.isNotEmpty()) put("parameters", JSONObject().put("type", "OBJECT")
+                    .put("properties", JSONObject().also { o -> params.forEach { o.put(it.first, JSONObject().put("type", it.second)) } })
+                    .put("required", JSONArray(params.map { it.first })))
             }
+        val numero = "numero" to "INTEGER"
         val funciones = JSONArray()
-            .put(funcion("buscar_lugares", "Busca restaurantes, gasolineras, talleres, direcciones u otros lugares cerca del usuario. Devuelve una lista numerada.", "consulta"))
-            .put(funcion("trazar_ruta", "Calcula la ruta al lugar con ese número de la última búsqueda.", "numero", "INTEGER"))
+            .put(funcion("buscar_lugares", "Busca gasolineras, comida, talleres, direcciones u otros lugares y los pone en el mapa. Con ruta activa, las categorías se buscan a lo largo de todo el trayecto. Devuelve una lista numerada.", "consulta" to "STRING"))
+            .put(funcion("trazar_ruta", "Calcula la ruta al lugar con ese número de la última búsqueda (cambia el destino).", numero))
+            .put(funcion("agregar_parada", "Agrega como parada el lugar con ese número de la última búsqueda, sin cambiar el destino.", numero))
+            .put(funcion("saltar_parada", "Quita la siguiente parada."))
             .put(funcion("iniciar_navegacion", "Empieza la guía de la ruta ya calculada. Solo si el usuario lo pide."))
             .put(funcion("terminar_navegacion", "Detiene la guía. Solo si el usuario lo pide."))
+            .put(funcion("borrar_ruta_actual", "Quita el destino y la ruta. Solo si el usuario lo pide."))
+            .put(funcion("bloquear_calle", "Evita una calle, avenida o zona por su nombre y recalcula.", "nombre" to "STRING"))
+            .put(funcion("bloquear_adelante", "Evita el tramo que sigue (unos 400 m) y busca otro camino."))
+            .put(funcion("quitar_bloqueos", "Quita todas las calles y tramos bloqueados."))
+            .put(funcion("reportar_peligro", "Publica un reporte para la comunidad donde está el usuario. Solo si lo pide. tipo debe ser uno de: ${TIPOS_PELIGRO.joinToString(", ")}.", "tipo" to "STRING"))
+            .put(funcion("musica", "Controla la música. accion: reproducir, pausar, siguiente o anterior.", "accion" to "STRING"))
+            .put(funcion("ajustar", "Prende o apaga una opción. opcion: voz, sin_autopistas, sin_peajes, sin_tierra, modo_guantes, noche_automatica, rumbo_arriba, tarjeta_musica, solo_mapa.", "opcion" to "STRING", "activado" to "BOOLEAN"))
+            .put(funcion("cambiar_tema", "tema: auto, oscuro o claro.", "tema" to "STRING"))
+            .put(funcion("abrir_pantalla", "Abre una pantalla. pantalla: ajustes, favoritos, musica, historial, moto, peligros, grupo o seguridad.", "pantalla" to "STRING"))
+            .put(funcion("guardar", "Guarda en favoritos el destino actual (que: favorito) o la ruta actual (que: ruta).", "que" to "STRING"))
+            .put(funcion("ir_a_favorito", "Traza la ruta a un favorito guardado.", "nombre" to "STRING"))
+            .put(funcion("centrar_mapa", "Centra el mapa en el usuario."))
+            .put(funcion("info_viaje", "Destino, distancia y tiempo restantes y velocidad actual."))
             .put(funcion("trafico_y_accidentes", "Incidentes de tráfico y reportes de peligro a menos de 15 km."))
         val instrucciones = "Eres Ev, asistente de un motociclista dentro de Evening Map. Habla en español de México, natural y muy breve. " +
-            "Usa las herramientas para cualquier dato de lugares, rutas o tráfico; nunca los inventes. Si una falla o falta, dilo." +
+            "Usa las herramientas para cualquier dato de lugares, rutas o tráfico; nunca los inventes. Si una falla o falta, dilo. " +
+            "Cuando te pidan hacer algo en la app, hazlo con la herramienta que corresponda y confirma en una frase." +
             vm.ui.value.nombre.filter { it.isLetterOrDigit() || it == ' ' }.trim().let {
                 if (it.isBlank()) "" else " El usuario se llama $it; háblale por su nombre de vez en cuando."
             }
@@ -242,31 +260,131 @@ class EvCliente(private val vm: AppVM) {
     }
 
     private suspend fun usar(nombre: String, a: JSONObject): String {
-        val yo = vm.ui.value.yo ?: return "Todavía no hay ubicación GPS."
+        val s = vm.ui.value
+        fun elegido() = lugares.getOrNull(a.getInt("numero") - 1)
         return when (nombre) {
             "buscar_lugares" -> {
+                val yo = s.yo ?: return "Todavía no hay ubicación GPS."
                 val q = a.getString("consulta")
                 val tipo = Busqueda.tipoBuscado(q)
-                lugares = (if (tipo != null) Net.cercanos(tipo.first, yo) else Net.buscar(q, yo).sortedBy { dist(yo, LatLon(it.lat, it.lon)) }).take(5)
-                if (lugares.isEmpty()) "Sin resultados." else lugares.mapIndexed { i, l -> "${i + 1}. ${l.nombre}, ${fmtD(dist(yo, LatLon(l.lat, l.lon)))}, ${l.detalle}" }.joinToString("\n")
+                val ruta = vm.rutaPorDelante()
+                val enRuta = tipo != null && ruta.size > 1
+                lugares = when {
+                    enRuta -> Net.enRuta(tipo!!.first, ruta)
+                    tipo != null -> Net.cercanos(tipo.first, yo).take(8)
+                    else -> Net.buscar(q, yo).sortedBy { dist(yo, LatLon(it.lat, it.lon)) }.take(8)
+                }.map { if (it.nombre == "Lugar" && tipo != null) it.copy(nombre = tipo.second) else it }
+                if (lugares.isEmpty()) return if (enRuta) "No hay ninguno en el trayecto." else "Sin resultados."
+                vm.mostrarLugares(lugares)
+                (if (enRuta) "A lo largo del trayecto (di solo dos o tres):\n" else "") +
+                    lugares.mapIndexed { i, l -> "${i + 1}. ${l.nombre}, en línea recta ${fmtD(dist(yo, LatLon(l.lat, l.lon)))}, ${l.detalle}" }.joinToString("\n")
             }
             "trazar_ruta" -> {
-                val l = lugares.getOrNull(a.getInt("numero") - 1) ?: return "Primero busca el lugar."
+                val l = elegido() ?: return "Primero busca el lugar."
+                vm.cerrarCercanos()
                 vm.elegirDestino(l)
-                delay(300)
-                withTimeoutOrNull(20000) { while (vm.ui.value.calculando) delay(200) }
-                val r = vm.ui.value.rutas.firstOrNull() ?: return "No se pudo calcular la ruta."
-                "Ruta a ${l.nombre}: ${fmtKm(r.km)}, ${fmtMin(r.seg)}. Tiempo sin tráfico en vivo."
+                "Ruta a ${l.nombre}. " + resumenRuta()
             }
-            "iniciar_navegacion" -> if (vm.ui.value.rutas.isEmpty()) "No hay ruta calculada." else { vm.empezar(); "Navegación iniciada." }
+            "agregar_parada" -> {
+                val l = elegido() ?: return "Primero busca el lugar."
+                vm.mostrarLugares(lugares)
+                vm.elegirCercano(lugares.indexOf(l))
+                vm.agregarCercano()
+                "Parada agregada: ${l.nombre}. " + resumenRuta()
+            }
+            "saltar_parada" -> if (s.paradas.size <= 1) "No hay paradas que saltar." else { vm.saltarParada(); "Parada quitada." }
+            "iniciar_navegacion" -> if (s.rutas.isEmpty()) "No hay ruta calculada." else { vm.empezar(); "Navegación iniciada." }
             "terminar_navegacion" -> { vm.detener(); "Navegación terminada." }
+            "borrar_ruta_actual" -> { vm.limpiar(); "Ruta quitada." }
+            "bloquear_calle" -> vm.bloquearCalle(a.getString("nombre")).let { if (it.startsWith("Bloqueado") && s.destino != null) it + " " + resumenRuta() else it }
+            "bloquear_adelante" -> if (s.rutas.isEmpty()) "No hay ruta activa." else { vm.bloquearAdelante(); resumenRuta() }
+            "quitar_bloqueos" -> { vm.quitarBloqueos(); "Bloqueos quitados." }
+            "reportar_peligro" -> {
+                val tipo = TIPOS_PELIGRO.firstOrNull { Busqueda.limpio(it) == Busqueda.limpio(a.getString("tipo")) }
+                    ?: return "Tipo no válido. Opciones: ${TIPOS_PELIGRO.joinToString(", ")}."
+                if (s.yo == null) return "Todavía no hay ubicación GPS."
+                vm.reportarPeligro(tipo)
+                "Reporte de $tipo en proceso de envío."
+            }
+            "musica" -> {
+                val sonando = MediaBridge.estado.value.sonando
+                when (a.getString("accion")) {
+                    "reproducir" -> if (!sonando) MediaBridge.playPausa()
+                    "pausar" -> if (sonando) MediaBridge.playPausa()
+                    "siguiente" -> MediaBridge.siguiente()
+                    "anterior" -> MediaBridge.anterior()
+                    else -> return "Acción desconocida."
+                }
+                "Listo."
+            }
+            "ajustar" -> {
+                val v = a.getBoolean("activado")
+                when (a.getString("opcion")) {
+                    "voz" -> vm.setVoz(v)
+                    "sin_autopistas" -> vm.setSinAutopistas(v)
+                    "sin_peajes" -> vm.setSinPeajes(v)
+                    "sin_tierra" -> vm.setSinTierra(v)
+                    "modo_guantes" -> vm.setGuantes(v)
+                    "noche_automatica" -> vm.setBrilloNoche(v)
+                    "rumbo_arriba" -> vm.setRumboArriba(v)
+                    "tarjeta_musica" -> vm.setMiniMusica(v)
+                    "solo_mapa" -> vm.soloMapa(v)
+                    else -> return "Opción desconocida."
+                }
+                "Listo."
+            }
+            "cambiar_tema" -> a.getString("tema").let { if (it in listOf("auto", "oscuro", "claro")) { vm.setTema(it); "Listo." } else "Tema desconocido." }
+            "abrir_pantalla" -> {
+                val p = when (a.getString("pantalla")) {
+                    "ajustes" -> Panel.Ajustes
+                    "favoritos" -> Panel.Favoritos
+                    "musica" -> Panel.Musica
+                    "historial" -> Panel.Historial
+                    "moto" -> Panel.Moto
+                    "peligros" -> Panel.Peligros
+                    "grupo" -> Panel.Grupo
+                    "seguridad" -> Panel.Seguridad
+                    else -> return "No conozco esa pantalla."
+                }
+                vm.panel(p)
+                "Abierta."
+            }
+            "guardar" -> {
+                val d = s.destino ?: return "No hay destino ni ruta que guardar."
+                if (a.getString("que") == "ruta") vm.guardarRuta()
+                // toggleFavorito también quita: solo se llama si todavía no estaba.
+                else if (s.favoritos.none { dist(LatLon(it.lat, it.lon), LatLon(d.lat, d.lon)) < 2 }) vm.toggleFavorito()
+                "Guardado."
+            }
+            "ir_a_favorito" -> {
+                val f = s.favoritos.firstOrNull { Busqueda.grupo(a.getString("nombre"), it.nombre, "") <= 1 }
+                    ?: return "No encontré ese favorito. Guardados: ${s.favoritos.joinToString(", ") { it.nombre }.ifEmpty { "ninguno" }}."
+                vm.elegirDestino(Lugar(f.nombre, f.lat, f.lon, "Favorito", f.tipo))
+                "Ruta a ${f.nombre}. " + resumenRuta()
+            }
+            "centrar_mapa" -> { vm.centrar(); "Listo." }
+            "info_viaje" -> {
+                val d = s.destino ?: return "No hay destino. Velocidad: ${s.velKmh.toInt()} km/h."
+                val falta = if (s.navegando) "Faltan ${fmtKm(s.restKm)}, ${fmtMin(s.restSeg)}." else resumenRuta()
+                "Destino: ${d.nombre}. $falta Velocidad: ${s.velKmh.toInt()} km/h."
+            }
             "trafico_y_accidentes" -> {
-                val reportes = vm.ui.value.peligros.filter { dist(yo, LatLon(it.lat, it.lon)) <= 15000 }
+                val yo = s.yo ?: return "Todavía no hay ubicación GPS."
+                val reportes = s.peligros.filter { dist(yo, LatLon(it.lat, it.lon)) <= 15000 }
                     .joinToString("; ") { "${it.tipo} a ${fmtD(dist(yo, LatLon(it.lat, it.lon)))}" }
                 "Reportes de la comunidad: ${reportes.ifEmpty { "ninguno" }}. Tráfico TomTom: ${trafico(yo)}"
             }
             else -> "Función desconocida."
         }
+    }
+
+    /** Espera a que termine el cálculo y resume la ruta elegida. */
+    private suspend fun resumenRuta(): String {
+        delay(300)
+        withTimeoutOrNull(20000) { while (vm.ui.value.calculando) delay(200) }
+        val u = vm.ui.value
+        val r = u.rutas.getOrNull(u.actual) ?: return "No se pudo calcular la ruta."
+        return "${fmtKm(r.km)}, ${fmtMin(r.seg)}, sin tráfico en vivo." + (u.aviso?.let { " Aviso: $it" } ?: "")
     }
 
     private suspend fun trafico(p: LatLon): String = withContext(Dispatchers.IO) {

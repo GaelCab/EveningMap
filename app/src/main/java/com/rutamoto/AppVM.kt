@@ -55,6 +55,8 @@ data class Ui(
     val alerta: Peligro? = null,
     val alertaDist: Int = 0,
     val musicaApp: String = "",
+    val evActivo: Boolean = true,
+    val evVoz: Boolean = false,
     val miniMusica: Boolean = true,
     /** El reproductor está minimizado: solo queda el botón de la nota. */
     val musicaChica: Boolean = false,
@@ -146,6 +148,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             favoritos = prefs.favoritos,
             mapaTipo = prefs.mapaTipo,
             musicaApp = prefs.musicaApp,
+            evActivo = prefs.evActivo,
+            evVoz = prefs.evVoz,
             miniMusica = prefs.miniMusica,
             rutasGuardadas = prefs.rutasGuardadas,
             recientes = prefs.recientes,
@@ -770,6 +774,47 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(sugerencias = l) }
     }
 
+    /** Lo que falta de la ruta elegida; vacío si no hay ruta. */
+    fun rutaPorDelante(): List<LatLon> {
+        val s = _ui.value
+        val r = s.rutas.getOrNull(s.actual) ?: return emptyList()
+        val y = s.yo
+        if (!s.navegando || y == null) return r.pts
+        val p = proyectarEnRuta(y, r.pts, acumulados(r.pts), segActual)
+        return r.pts.drop(p.seg)
+    }
+
+    /** Pone [l] como números en el mapa. */
+    fun mostrarLugares(l: List<Lugar>) {
+        trabajoSugerir?.cancel()
+        trabajoSeguir?.cancel()
+        _ui.update {
+            it.copy(cercanos = l, sugerencias = emptyList(), elegido = -1, siguiendo = false, soloMapa = false, buscando = false, panel = Panel.Ninguno, cercanosN = it.cercanosN + 1)
+        }
+    }
+
+    /** Bloquea la calle o zona que se llame [nombre] y recalcula. Devuelve qué pasó. */
+    suspend fun bloquearCalle(nombre: String): String {
+        val y = _ui.value.yo ?: return "Todavía no hay ubicación GPS."
+        val ruta = rutaPorDelante()
+        var tramos = Net.calles(nombre, ruta, y)
+        // No es una calle: puede ser una colonia o un sitio por el que pasa la ruta.
+        if (tramos.isEmpty() && ruta.size > 1) {
+            val zona = Net.buscar(nombre, y).filter { Busqueda.grupo(nombre, it.nombre, "") <= 1 }
+                .map { LatLon(it.lat, it.lon) }.firstOrNull { distRuta(it, ruta) < 800 }
+            if (zona != null) {
+                val dentro = ruta.filter { dist(zona, it) < 500 && dist(y, it) > 60 }
+                if (dentro.size > 1) tramos = listOf(dentro)
+            }
+        }
+        if (tramos.isEmpty()) return "No encontré \"$nombre\" cerca de tu ruta. No se bloqueó nada."
+        tramoNuevo = false
+        _ui.update { it.copy(tramos = it.tramos + tramos.take(8), tramoModo = false, tramoA = null) }
+        aviso("Bloqueado: $nombre")
+        if (_ui.value.destino != null) calcular()
+        return "Bloqueado: $nombre."
+    }
+
     fun buscarCercanos(etiqueta: String, nombre: String) {
         val y = _ui.value.yo
         if (y == null) {
@@ -779,8 +824,15 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         trabajoSugerir?.cancel()
         trabajoSugerir = viewModelScope.launch {
             _ui.update { it.copy(buscando = true, sugerencias = emptyList(), verCategorias = false) }
-            aviso("Buscando: $nombre…", 2500)
+            val ruta = rutaPorDelante()
+            aviso(if (ruta.size > 1) "Buscando $nombre en tu trayecto…" else "Buscando: $nombre…", 2500)
             try {
+                if (ruta.size > 1) {
+                    val l = Net.enRuta(etiqueta, ruta).map { if (it.nombre == "Lugar") it.copy(nombre = nombre) else it }
+                    if (l.isEmpty()) aviso("No encontré $nombre en tu trayecto.")
+                    else mostrarLugares(l)
+                    return@launch
+                }
                 var primera = true
                 fun mostrar(nuevos: List<Lugar>) {
                     val l = nuevos.map { it.copy(nombre = if (it.nombre == "Lugar") nombre else it.nombre) }
@@ -818,6 +870,16 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         MediaBridge.preferida = pkg
         MediaBridge.iniciar(app)
         _ui.update { it.copy(musicaApp = pkg, miniMusica = true, musicaChica = false, panel = Panel.Ninguno) }
+    }
+
+    fun setEvActivo(v: Boolean) {
+        prefs.evActivo = v
+        _ui.update { it.copy(evActivo = v) }
+    }
+
+    fun setEvVoz(v: Boolean) {
+        prefs.evVoz = v
+        _ui.update { it.copy(evVoz = v) }
     }
 
     fun setMiniMusica(v: Boolean) {

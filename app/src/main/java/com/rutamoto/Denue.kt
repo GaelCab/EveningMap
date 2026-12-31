@@ -136,6 +136,13 @@ object Denue {
         }
     }
 
+    /** Cercanos de una categoría alrededor de varios puntos (los de una ruta), 5 km cada uno. */
+    suspend fun enPuntos(etiqueta: String, centros: List<LatLon>): List<Lugar> = coroutineScope {
+        val palabras = PALABRAS_CATEGORIA[etiqueta] ?: return@coroutineScope emptyList()
+        val tipo = TIPO_CATEGORIA[etiqueta] ?: ""
+        centros.flatMap { c -> palabras.map { p -> async { buscar(p, c, 5000, tipo) } } }.flatMap { it.await() }
+    }
+
     private val fondo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
