@@ -19,11 +19,15 @@ private const val MODELO = "models/gemini-4-live"
 
 enum class EstadoEv(val texto: String) { REPOSO("En reposo"), ESCUCHA("Te escucho"), PIENSA("Pensando…"), RESPONDE("Respondiendo") }
 
+/** Gestos breves del gatito que pisan la animación del estado un momento. */
+enum class AnimoEv { FELIZ, SORPRENDIDO, TRISTE }
+
 /** Sesión de Ev con Gemini Live: voz, texto y herramientas que usan los datos reales de la app. */
 class EvCliente(private val vm: AppVM) {
     val estado = MutableStateFlow(EstadoEv.REPOSO)
     val chat = MutableStateFlow(listOf<Pair<Boolean, String>>()) // true = tú
     val microfono = MutableStateFlow(false)
+    val animo = MutableStateFlow<AnimoEv?>(null)
     var claveGemini = ""
     var claveTomTom = ""
 
@@ -46,6 +50,11 @@ class EvCliente(private val vm: AppVM) {
     }
 
     private fun aviso(t: String) { ultimoTuyo = null; anotar(false, t); ultimoTuyo = null }
+    fun avisar(t: String) { aviso(t); gesticular(AnimoEv.TRISTE) }
+    private fun gesticular(a: AnimoEv) {
+        animo.value = a
+        ambito.launch { delay(3500); if (animo.value == a) animo.value = null }
+    }
     private fun base() = if (microfono.value) EstadoEv.ESCUCHA else EstadoEv.REPOSO
 
     private fun conectar() {
@@ -72,6 +81,7 @@ class EvCliente(private val vm: AppVM) {
             if (s !== ws) return@launch
             cerrar()
             aviso(motivo)
+            gesticular(AnimoEv.TRISTE)
         }
     }
 
@@ -135,6 +145,7 @@ class EvCliente(private val vm: AppVM) {
             }
             m.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { llamadas ->
                 estado.value = EstadoEv.PIENSA
+                gesticular(AnimoEv.SORPRENDIDO)
                 val origen = ws
                 ambito.launch {
                     val res = JSONArray()
@@ -163,6 +174,7 @@ class EvCliente(private val vm: AppVM) {
             if (c.optBoolean("turnComplete")) {
                 turnoTerminado = true
                 ultimoTuyo = null
+                gesticular(AnimoEv.FELIZ)
                 if (cola.isEmpty()) estado.value = base()
             }
         } catch (e: Exception) {
@@ -220,7 +232,7 @@ class EvCliente(private val vm: AppVM) {
                         .put("data", Base64.encodeToString(trozo, 0, n, Base64.NO_WRAP)).put("mimeType", "audio/pcm;rate=16000")))
                 }
             } catch (e: Exception) {
-                ambito.launch { aviso("No pude usar el micrófono.") }
+                ambito.launch { aviso("No pude usar el micrófono."); gesticular(AnimoEv.TRISTE) }
             } finally {
                 microfono.value = false
                 eco?.release()

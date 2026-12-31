@@ -59,6 +59,23 @@ object Cuenta {
         FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
     }
 
+    /** Clave de Gemini para Ev, guardada en Firestore config/ev; solo con sesión iniciada. */
+    suspend fun claveEv(ctx: Context): String? = withContext(Dispatchers.IO) {
+        if (!CuentaConfig.lista) return@withContext null
+        preparar(ctx)
+        if (FirebaseAuth.getInstance().currentUser == null) return@withContext null
+        runCatching {
+            FirebaseFirestore.getInstance().collection("config").document("ev")
+                .get(Source.SERVER).await().getString("geminiKey")?.trim()?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    fun haySesion(ctx: Context): Boolean {
+        if (!CuentaConfig.lista) return false
+        preparar(ctx)
+        return FirebaseAuth.getInstance().currentUser != null
+    }
+
     fun salir(ctx: Context) {
         pausar(ctx)
         FirebaseAuth.getInstance().signOut()
