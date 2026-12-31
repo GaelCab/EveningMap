@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica, Moto, Parada, Historial }
+enum class Panel { Ninguno, Musica, Favoritos, Ajustes, Apps, Detalles, Icono, Grupo, Peligros, Seguridad, AppsMusica, Moto, Parada, Historial, Ev }
 
 data class AvisoApp(val id: Long, val app: String, val titulo: String, val texto: String)
 
@@ -131,7 +131,7 @@ data class Ui(
 
 class AppVM(private val app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
-    private val habla = Speaker(app)
+    val habla = Speaker(app)
     private val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     private val _ui = MutableStateFlow(
@@ -872,6 +872,15 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(musicaApp = pkg, miniMusica = true, musicaChica = false, panel = Panel.Ninguno) }
     }
 
+    /** Una sola sesión de Ev para la sección, la conversación y "Oye Ev". */
+    val ev: EvCliente by lazy {
+        val guardado = app.getSharedPreferences("ev", android.content.Context.MODE_PRIVATE)
+        EvCliente(this).apply {
+            claveGemini = guardado.getString("gemini", "") ?: ""
+            claveTomTom = guardado.getString("tomtom", "") ?: ""
+        }
+    }
+
     fun setEvActivo(v: Boolean) {
         prefs.evActivo = v
         _ui.update { it.copy(evActivo = v) }
@@ -1499,6 +1508,18 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val nuevas = if (permitida) _ui.value.apps + pkg else _ui.value.apps - pkg
         prefs.apps = nuevas
         _ui.update { it.copy(apps = nuevas) }
+    }
+
+    /** Busca una app instalada por su nombre y permite o quita sus avisos. */
+    fun permitirAvisos(nombre: String, permitida: Boolean): String {
+        val pm = app.packageManager
+        val inicio = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val hallada = pm.queryIntentActivities(inicio, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .firstOrNull { nombre.isNotBlank() && Busqueda.grupo(nombre, it.second, "") <= 1 }
+            ?: return "No encontré la app $nombre."
+        setApp(hallada.first, permitida)
+        return "Avisos de ${hallada.second}: ${if (permitida) "permitidos" else "quitados"}."
     }
 
     fun probarAviso() {

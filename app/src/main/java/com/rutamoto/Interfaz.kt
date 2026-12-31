@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.LocalCafe
@@ -942,7 +943,7 @@ fun Tabs(vm: AppVM, ui: Ui) {
                 .border(1.dp, morado.canto(), forma)
                 .padding(5.dp)
         ) {
-            val ancho = maxWidth / 5
+            val ancho = maxWidth / 6
             val x by animateDpAsState(ancho * activa, spring(dampingRatio = 0.7f, stiffness = 320f), label = "indicador")
             Box(Modifier.offset(x = x).width(ancho).height(64.dp).clip(RoundedCornerShape(28.dp)).background(morado.solidoBrocha()))
             Row(Modifier.fillMaxWidth()) {
@@ -950,7 +951,8 @@ fun Tabs(vm: AppVM, ui: Ui) {
                 Pestana(Icons.Outlined.MusicNote, "Música", activa == 1, Modifier.weight(1f)) { vm.panel(Panel.Musica) }
                 Pestana(Icons.Outlined.TwoWheeler, "Moto", activa == 2, Modifier.weight(1f)) { vm.panel(Panel.Moto) }
                 Pestana(Icons.Outlined.Star, "Favoritos", activa == 3, Modifier.weight(1f)) { vm.panel(Panel.Favoritos) }
-                Pestana(Icons.Outlined.Settings, "Ajustes", activa == 4, Modifier.weight(1f)) { vm.panel(Panel.Ajustes) }
+                Pestana(Icons.Outlined.Pets, "Ev", activa == 4, Modifier.weight(1f)) { vm.panel(Panel.Ev) }
+                Pestana(Icons.Outlined.Settings, "Ajustes", activa == 5, Modifier.weight(1f)) { vm.panel(Panel.Ajustes) }
             }
         }
     }

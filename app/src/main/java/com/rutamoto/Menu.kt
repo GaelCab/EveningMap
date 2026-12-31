@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.TwoWheeler
@@ -58,7 +59,8 @@ fun seccionDe(panel: Panel): Int = when (panel) {
     Panel.Musica, Panel.AppsMusica -> 1
     Panel.Moto, Panel.Grupo, Panel.Peligros, Panel.Seguridad, Panel.Historial -> 2
     Panel.Favoritos -> 3
-    Panel.Ajustes, Panel.Apps, Panel.Icono -> 4
+    Panel.Ev -> 4
+    Panel.Ajustes, Panel.Apps, Panel.Icono -> 5
     else -> 0
 }
 
@@ -112,6 +114,7 @@ private fun RielMenu(vm: AppVM, ui: Ui, base: Pal, abierto: Boolean, onAbrir: ()
         Triple("Música", Icons.Outlined.MusicNote, Panel.Musica),
         Triple("Moto", Icons.Outlined.TwoWheeler, Panel.Moto),
         Triple("Favoritos", Icons.Outlined.Star, Panel.Favoritos),
+        Triple("Ev", Icons.Outlined.Pets, Panel.Ev),
         Triple("Ajustes", Icons.Outlined.Settings, Panel.Ajustes)
     )
     Column(

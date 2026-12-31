@@ -11,7 +11,6 @@ import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -30,6 +29,35 @@ class EvCliente(private val vm: AppVM) {
     val animo = MutableStateFlow<AnimoEv?>(null)
     var claveGemini = ""
     var claveTomTom = ""
+    /** La conversación está a la vista. */
+    val abierto = MutableStateFlow(false)
+    /** Acción delicada que espera un sí. */
+    val porConfirmar = MutableStateFlow<String?>(null)
+    private var accionPendiente: (() -> String)? = null
+    private var yaPregunto = false
+    private var respondio = false
+
+    private fun pedirSi(que: String, accion: () -> String): String {
+        accionPendiente = accion
+        porConfirmar.value = que
+        yaPregunto = false
+        respondio = false
+        return "NO se ha hecho todavía. Pregunta: ¿confirmas $que? Cuando conteste que sí, usa la herramienta confirmar; si dice que no, cancelar_confirmacion."
+    }
+
+    fun confirmar(): String {
+        val a = accionPendiente ?: return "No hay nada por confirmar."
+        cancelarConfirmacion()
+        return a()
+    }
+
+    fun cancelarConfirmacion(): String {
+        accionPendiente = null
+        porConfirmar.value = null
+        return "Cancelado."
+    }
+
+    private fun oiAlUsuario() { if (yaPregunto) respondio = true }
 
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -39,8 +67,44 @@ class EvCliente(private val vm: AppVM) {
     private var pendiente: String? = null
     private var lugares = emptyList<Lugar>()
     private var ultimoTuyo: Boolean? = null
-    private val cola = LinkedBlockingQueue<ByteArray>()
-    private var altavoz: Thread? = null
+    private val porDecir = StringBuilder()
+    private var esperaVoz: Job? = null
+    /** Volumen del micrófono (0 a 1), para las ondas. */
+    val nivel = MutableStateFlow(0f)
+    /** Accesorio que Ev trae puesto según lo que está haciendo. */
+    val tema = MutableStateFlow(TemaEv.NINGUNO)
+    private var quitaTema: Job? = null
+
+    private fun vestir(t: TemaEv) {
+        tema.value = t
+        quitaTema?.cancel()
+        quitaTema = ambito.launch { delay(9000); tema.value = TemaEv.NINGUNO }
+    }
+
+    /** Lee con la voz de las indicaciones las frases que ya estén completas. */
+    private fun hablar(todo: Boolean) {
+        val corte = if (todo) porDecir.length else Regex("[.!?…](?=\\s)").findAll(porDecir).lastOrNull()?.let { it.range.last + 1 } ?: 0
+        if (corte == 0) return
+        val frase = porDecir.substring(0, corte).replace("*", "").trim()
+        porDecir.delete(0, corte)
+        if (frase.isNotEmpty()) vm.habla.decir(frase, interrumpir = false, forzar = true)
+    }
+
+    private fun terminarAlCallar() {
+        esperaVoz?.cancel()
+        esperaVoz = ambito.launch {
+            delay(600)
+            while (vm.habla.ocupada()) delay(200)
+            estado.value = base()
+        }
+    }
+
+    fun callar() {
+        porDecir.clear()
+        esperaVoz?.cancel()
+        if (estado.value == EstadoEv.RESPONDE) vm.habla.callar()
+        estado.value = base()
+    }
 
     private fun anotar(tu: Boolean, t: String) {
         if (t.isEmpty()) return
@@ -64,8 +128,8 @@ class EvCliente(private val vm: AppVM) {
             .header("x-goog-api-key", claveGemini).build()
         ws = http.newWebSocket(pedido, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(configuracion()) }
-            override fun onMessage(webSocket: WebSocket, text: String) { if (webSocket === ws) recibir(text) }
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { if (webSocket === ws) recibir(bytes.utf8()) }
+            override fun onMessage(webSocket: WebSocket, text: String) { ambito.launch { if (webSocket === ws) recibir(text) } }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { val t = bytes.utf8(); ambito.launch { if (webSocket === ws) recibir(t) } }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
                 fin(webSocket, "Sesión terminada ($code). $reason")
@@ -87,13 +151,16 @@ class EvCliente(private val vm: AppVM) {
 
     fun cerrar() {
         microfono.value = false
+        cancelarConfirmacion()
         listo = false
         pendiente = null
         ws?.close(1000, null)
         ws = null
-        cola.clear()
-        altavoz?.interrupt()
-        altavoz = null
+        porDecir.clear()
+        esperaVoz?.cancel()
+        // Solo se corta la voz si es Ev quien habla: una indicación del mapa no se toca.
+        if (estado.value == EstadoEv.RESPONDE) vm.habla.callar()
+        nivel.value = 0f
         estado.value = EstadoEv.REPOSO
     }
 
@@ -119,12 +186,23 @@ class EvCliente(private val vm: AppVM) {
             .put(funcion("quitar_bloqueos", "Quita todas las calles y tramos bloqueados."))
             .put(funcion("reportar_peligro", "Publica un reporte para la comunidad donde está el usuario. Solo si lo pide. tipo debe ser uno de: ${TIPOS_PELIGRO.joinToString(", ")}.", "tipo" to "STRING"))
             .put(funcion("musica", "Controla la música. accion: reproducir, pausar, siguiente o anterior.", "accion" to "STRING"))
-            .put(funcion("ajustar", "Prende o apaga una opción. opcion: voz, sin_autopistas, sin_peajes, sin_tierra, modo_guantes, noche_automatica, rumbo_arriba, tarjeta_musica, solo_mapa.", "opcion" to "STRING", "activado" to "BOOLEAN"))
+            .put(funcion("ajustar", "Prende o apaga una opción. opcion: voz, sin_autopistas, sin_peajes, sin_tierra, modo_guantes, noche_automatica, rumbo_arriba, tarjeta_musica, solo_mapa, avisos, leer_avisos, rodada_paradas, detector_choque, escuchar_oye_ev, ev.", "opcion" to "STRING", "activado" to "BOOLEAN"))
             .put(funcion("cambiar_tema", "tema: auto, oscuro o claro.", "tema" to "STRING"))
-            .put(funcion("abrir_pantalla", "Abre una pantalla. pantalla: ajustes, favoritos, musica, historial, moto, peligros, grupo o seguridad.", "pantalla" to "STRING"))
+            .put(funcion("abrir_pantalla", "Abre una pantalla. pantalla: mapa, ev, ajustes, favoritos, musica, historial, moto, peligros, grupo o seguridad.", "pantalla" to "STRING"))
             .put(funcion("guardar", "Guarda en favoritos el destino actual (que: favorito) o la ruta actual (que: ruta).", "que" to "STRING"))
             .put(funcion("ir_a_favorito", "Traza la ruta a un favorito guardado.", "nombre" to "STRING"))
             .put(funcion("centrar_mapa", "Centra el mapa en el usuario."))
+            .put(funcion("estado_app", "Lee todas las opciones actuales, gasolina, favoritos, rutas guardadas, recorridos, paradas, rodada y seguridad. Úsala antes de cambiar algo si dudas."))
+            .put(funcion("gasolina", "Cálculo de gasolina. accion: activar (valor = km por litro; 0 si no lo dijo), desactivar, tanque (valor = litros de capacidad), nivel (valor = porcentaje que queda), cargar (litros), lleno, sumar_km, iniciar_prueba (litros echados), terminar_prueba (litros gastados), cancelar_prueba.", "accion" to "STRING", "valor" to "NUMBER"))
+            .put(funcion("limite_velocidad", "Aviso de velocidad en km/h; 0 lo apaga.", "kmh" to "INTEGER"))
+            .put(funcion("personalizar", "opcion: mapa (valor: 3d, satelite o claro), marcador (${FORMAS.joinToString(", ")}), color_marcador (morado, naranja, lima, cian, rosa, blanco) o nombre.", "opcion" to "STRING", "valor" to "STRING"))
+            .put(funcion("administrar", "Favoritos, rutas guardadas y recorridos. accion: renombrar_favorito, borrar_favorito, cargar_ruta, borrar_ruta, grabar_recorrido, terminar_recorrido, ver_recorridos, borrar_ultimo_recorrido. nombre y nuevo pueden ir vacíos si no aplican.", "accion" to "STRING", "nombre" to "STRING", "nuevo" to "STRING"))
+            .put(funcion("paradas_y_rutas", "accion: elegir_ruta (alterna número), quitar_parada, subir_parada (números desde 1).", "accion" to "STRING", numero))
+            .put(funcion("rodada", "Rodada en grupo. accion: crear, unirse (texto = código), salir, compartir_ruta, mensaje (texto), aceptar_ruta, ignorar_ruta.", "accion" to "STRING", "texto" to "STRING"))
+            .put(funcion("seguridad", "accion: agregar_contacto (nombre y telefono), quitar_contacto (nombre), simulacro. El detector de choque se prende o apaga con ajustar.", "accion" to "STRING", "nombre" to "STRING", "telefono" to "STRING"))
+            .put(funcion("aviso_de_app", "Permite o quita los avisos de una app instalada.", "app" to "STRING", "permitida" to "BOOLEAN"))
+            .put(funcion("confirmar", "Ejecuta la acción delicada pendiente. Solo después de que el usuario conteste que sí."))
+            .put(funcion("cancelar_confirmacion", "Descarta la acción pendiente."))
             .put(funcion("info_viaje", "Destino, distancia y tiempo restantes y velocidad actual."))
             .put(funcion("trafico_y_accidentes", "Incidentes de tráfico y reportes de peligro a menos de 15 km."))
         val instrucciones = "Eres Ev, asistente de un motociclista dentro de Evening Map. Habla en español de México, natural y muy breve. " +
@@ -146,8 +224,10 @@ class EvCliente(private val vm: AppVM) {
 
     fun escribir(t: String) {
         ultimoTuyo = null
+        callar()
         anotar(true, t)
         ultimoTuyo = null
+        oiAlUsuario()
         estado.value = EstadoEv.PIENSA
         if (listo) entrada(JSONObject().put("text", t)) else { pendiente = t; conectar() }
     }
@@ -178,47 +258,27 @@ class EvCliente(private val vm: AppVM) {
                 }
             }
             val c = m.optJSONObject("serverContent") ?: return
-            if (c.optBoolean("interrupted")) cola.clear()
-            c.optJSONObject("inputTranscription")?.let { anotar(true, it.optString("text")) }
-            c.optJSONObject("outputTranscription")?.let { anotar(false, it.optString("text")) }
-            c.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { p ->
-                for (i in 0 until p.length()) {
-                    val datos = p.getJSONObject(i).optJSONObject("inlineData")?.optString("data") ?: continue
-                    turnoTerminado = false
-                    estado.value = EstadoEv.RESPONDE
-                    reproducir(Base64.decode(datos, Base64.DEFAULT))
-                }
+            if (c.optBoolean("interrupted")) porDecir.clear()
+            c.optJSONObject("inputTranscription")?.let { anotar(true, it.optString("text")); oiAlUsuario() }
+            // El audio de Gemini se ignora: se lee el texto con la voz del teléfono.
+            c.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
+                anotar(false, it)
+                esperaVoz?.cancel()
+                turnoTerminado = false
+                estado.value = EstadoEv.RESPONDE
+                porDecir.append(it)
+                hablar(false)
             }
             if (c.optBoolean("turnComplete")) {
                 turnoTerminado = true
+                if (accionPendiente != null) yaPregunto = true
                 ultimoTuyo = null
                 gesticular(AnimoEv.FELIZ)
-                if (cola.isEmpty()) estado.value = base()
+                hablar(true)
+                terminarAlCallar()
             }
         } catch (e: Exception) {
             aviso("Respuesta no reconocida de Gemini.")
-        }
-    }
-
-    private fun reproducir(pcm: ByteArray) {
-        cola.put(pcm)
-        if (altavoz?.isAlive == true) return
-        altavoz = thread {
-            val pista = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(24000).build()
-            try {
-                pista.play()
-                while (true) {
-                    val b = cola.poll(400, TimeUnit.MILLISECONDS)
-                    if (b != null) pista.write(b, 0, b.size)
-                    else if (turnoTerminado && estado.value == EstadoEv.RESPONDE) estado.value = base()
-                }
-            } catch (e: InterruptedException) {
-            } finally {
-                pista.release()
-            }
         }
     }
 
@@ -231,6 +291,7 @@ class EvCliente(private val vm: AppVM) {
             estado.value = EstadoEv.PIENSA.takeIf { !turnoTerminado } ?: EstadoEv.REPOSO
             return
         }
+        callar()
         conectar()
         microfono.value = true
         estado.value = EstadoEv.ESCUCHA
@@ -246,6 +307,15 @@ class EvCliente(private val vm: AppVM) {
                 while (microfono.value) {
                     val n = g.read(trozo, 0, trozo.size)
                     if (n <= 0) break
+                    // Mientras suena una voz se manda silencio, para que Ev no se oiga a sí mismo.
+                    val sonando = vm.habla.ocupada()
+                    if (sonando) trozo.fill(0, 0, n)
+                    var suma = 0.0
+                    for (i in 0 until n - 1 step 2) {
+                        val m = ((trozo[i + 1].toInt() shl 8) or (trozo[i].toInt() and 0xFF)).toDouble()
+                        suma += m * m
+                    }
+                    nivel.value = (kotlin.math.sqrt(suma / (n / 2).coerceAtLeast(1)) / 4000.0).toFloat().coerceIn(0f, 1f)
                     if (listo) entrada(JSONObject().put("audio", JSONObject()
                         .put("data", Base64.encodeToString(trozo, 0, n, Base64.NO_WRAP)).put("mimeType", "audio/pcm;rate=16000")))
                 }
@@ -253,6 +323,7 @@ class EvCliente(private val vm: AppVM) {
                 ambito.launch { aviso("No pude usar el micrófono."); gesticular(AnimoEv.TRISTE) }
             } finally {
                 microfono.value = false
+                nivel.value = 0f
                 eco?.release()
                 grabadora?.release()
             }
@@ -261,6 +332,18 @@ class EvCliente(private val vm: AppVM) {
 
     private suspend fun usar(nombre: String, a: JSONObject): String {
         val s = vm.ui.value
+        when (nombre) {
+            "buscar_lugares" -> vestir(Busqueda.limpio(a.optString("consulta")).let { q ->
+                if (q.startsWith("gas")) TemaEv.GASOLINA else if (q.startsWith("comi") || q.startsWith("rest") || q.startsWith("caf")) TemaEv.COMIDA else TemaEv.RUTA
+            })
+            "trazar_ruta", "agregar_parada", "iniciar_navegacion", "ir_a_favorito", "info_viaje", "centrar_mapa" -> vestir(TemaEv.RUTA)
+            "bloquear_calle", "bloquear_adelante", "quitar_bloqueos" -> vestir(TemaEv.BLOQUEO)
+            "musica" -> vestir(TemaEv.MUSICA)
+            "reportar_peligro", "trafico_y_accidentes", "seguridad" -> vestir(TemaEv.PELIGRO)
+            "gasolina" -> vestir(TemaEv.GASOLINA)
+            "rodada" -> vestir(TemaEv.RODADA)
+            "ajustar", "cambiar_tema", "personalizar", "limite_velocidad", "aviso_de_app" -> vestir(TemaEv.AJUSTES)
+        }
         fun elegido() = lugares.getOrNull(a.getInt("numero") - 1)
         return when (nombre) {
             "buscar_lugares" -> {
@@ -328,7 +411,13 @@ class EvCliente(private val vm: AppVM) {
                     "noche_automatica" -> vm.setBrilloNoche(v)
                     "rumbo_arriba" -> vm.setRumboArriba(v)
                     "tarjeta_musica" -> vm.setMiniMusica(v)
-                    "solo_mapa" -> vm.soloMapa(v)
+                    "solo_mapa" -> { vm.soloMapa(v); abierto.value = false }
+                    "avisos" -> vm.setAvisosOn(v)
+                    "leer_avisos" -> vm.setAvisosVoz(v)
+                    "rodada_paradas" -> vm.setRodada(v)
+                    "detector_choque" -> if (v) vm.setChoque(true) else return pedirSi("apagar el detector de choque") { vm.setChoque(false); "Detector apagado." }
+                    "escuchar_oye_ev" -> vm.setEvVoz(v)
+                    "ev" -> if (!v) return pedirSi("apagar a Ev") { vm.setEvActivo(false); "Ev apagado." }
                     else -> return "Opción desconocida."
                 }
                 "Listo."
@@ -336,6 +425,8 @@ class EvCliente(private val vm: AppVM) {
             "cambiar_tema" -> a.getString("tema").let { if (it in listOf("auto", "oscuro", "claro")) { vm.setTema(it); "Listo." } else "Tema desconocido." }
             "abrir_pantalla" -> {
                 val p = when (a.getString("pantalla")) {
+                    "mapa" -> Panel.Ninguno
+                    "ev" -> Panel.Ev
                     "ajustes" -> Panel.Ajustes
                     "favoritos" -> Panel.Favoritos
                     "musica" -> Panel.Musica
@@ -346,6 +437,7 @@ class EvCliente(private val vm: AppVM) {
                     "seguridad" -> Panel.Seguridad
                     else -> return "No conozco esa pantalla."
                 }
+                abierto.value = false
                 vm.panel(p)
                 "Abierta."
             }
@@ -368,6 +460,26 @@ class EvCliente(private val vm: AppVM) {
                 val falta = if (s.navegando) "Faltan ${fmtKm(s.restKm)}, ${fmtMin(s.restSeg)}." else resumenRuta()
                 "Destino: ${d.nombre}. $falta Velocidad: ${s.velKmh.toInt()} km/h."
             }
+            "estado_app" -> estadoApp()
+            "gasolina" -> gasolina(a.getString("accion"), a.optDouble("valor", 0.0).toFloat())
+            "limite_velocidad" -> { vm.setLimiteVel(a.getInt("kmh").coerceIn(0, 200)); "Listo." }
+            "personalizar" -> personalizar(a.getString("opcion"), a.getString("valor"))
+            "administrar" -> administrar(a.getString("accion"), a.optString("nombre"), a.optString("nuevo"))
+            "paradas_y_rutas" -> {
+                val i = a.getInt("numero") - 1
+                when (a.getString("accion")) {
+                    "elegir_ruta" -> if (i !in s.rutas.indices) return "Solo hay ${s.rutas.size} rutas." else vm.elegirRuta(i)
+                    "quitar_parada" -> if (i !in s.paradas.indices) return "No existe esa parada." else vm.quitarParada(i)
+                    "subir_parada" -> if (i < 1 || i >= s.paradas.size) return "Esa parada no se puede subir." else vm.subirParada(i)
+                    else -> return "Acción desconocida."
+                }
+                "Listo."
+            }
+            "rodada" -> rodada(a.getString("accion"), a.optString("texto"))
+            "seguridad" -> seguridad(a.getString("accion"), a.optString("nombre"), a.optString("telefono"))
+            "aviso_de_app" -> vm.permitirAvisos(a.getString("app"), a.getBoolean("permitida"))
+            "confirmar" -> if (!respondio) "Todavía no contesta el usuario. Pregúntale y espera." else confirmar()
+            "cancelar_confirmacion" -> cancelarConfirmacion()
             "trafico_y_accidentes" -> {
                 val yo = s.yo ?: return "Todavía no hay ubicación GPS."
                 val reportes = s.peligros.filter { dist(yo, LatLon(it.lat, it.lon)) <= 15000 }
@@ -376,6 +488,134 @@ class EvCliente(private val vm: AppVM) {
             }
             else -> "Función desconocida."
         }
+    }
+
+    private fun estadoApp(): String {
+        val s = vm.ui.value
+        fun si(v: Boolean) = if (v) "sí" else "no"
+        return listOf(
+            "Tema: ${s.tema}. Mapa: ${s.mapaTipo}. Marcador: ${s.icono}.",
+            "Voz de guía: ${si(s.voz)}. Sin autopistas: ${si(s.sinAutopistas)}. Sin peajes: ${si(s.sinPeajes)}. Sin tierra: ${si(s.sinTierra)}.",
+            "Guantes: ${si(s.guantes)}. Noche automática: ${si(s.brilloNoche)}. Límite: ${s.limiteVel}. Avisos de apps: ${si(s.avisosOn)}.",
+            if (s.rendimiento <= 0f) "Cálculo de gasolina apagado (medido: ${s.rendimientoMedido} km/L)."
+            else "Gasolina: ${s.litros} de ${s.tanque} L, ${s.rendimiento} km/L, alcanza ${(s.litros * s.rendimiento).toInt()} km.",
+            "Favoritos: ${s.favoritos.joinToString { it.nombre }}.",
+            "Rutas guardadas: ${s.rutasGuardadas.joinToString { it.nombre }}.",
+            "Recorridos: ${s.recorridos.size}. Grabando: ${si(s.grabando)}.",
+            "Paradas: ${s.paradas.joinToString { it.nombre }}. Rutas calculadas: ${s.rutas.size}.",
+            "Rodada: ${s.grupo.ifBlank { "ninguna" }}. Detector de choque: ${si(s.choqueOn)}. Contactos: ${s.contactos.joinToString { it.nombre }}."
+        ).joinToString("\n")
+    }
+
+    private fun gasolina(accion: String, v: Float): String {
+        val s = vm.ui.value
+        when (accion) {
+            "activar" -> {
+                val r = if (v > 0f) v else if (s.rendimiento > 0f) s.rendimiento else s.rendimientoMedido
+                if (r <= 0f) return "Falta el rendimiento. Pregunta cuántos kilómetros por litro da la moto."
+                vm.setRendimiento(r)
+                return "Cálculo activado con ${vm.ui.value.rendimiento} km/L y tanque de ${s.tanque} L."
+            }
+            "desactivar" -> vm.setRendimiento(0f)
+            "tanque" -> if (v < 1f) return "¿De cuántos litros es el tanque?" else vm.setTanque(v)
+            "nivel" -> vm.setNivel((v / 100f).coerceIn(0f, 1f))
+            "cargar" -> if (v <= 0f) return "¿Cuántos litros cargó?" else vm.cargarGasolina(v, false)
+            "lleno" -> vm.cargarGasolina(0f, true)
+            "sumar_km" -> vm.sumarKm(v)
+            "iniciar_prueba" -> if (v <= 0f) return "¿Cuántos litros echó?" else vm.iniciarPrueba(v)
+            "terminar_prueba" -> {
+                if (s.pruebaLitros <= 0f) return "No hay prueba en curso."
+                vm.terminarPrueba(if (v > 0f) v else s.pruebaLitros)
+                val u = vm.ui.value
+                return if (u.pruebaLitros <= 0f) "Resultado: ${u.rendimientoMedido} km/L." else u.aviso ?: "No se pudo calcular."
+            }
+            "cancelar_prueba" -> vm.cancelarPrueba()
+            else -> return "Acción desconocida."
+        }
+        return "Listo."
+    }
+
+    private fun personalizar(opcion: String, valor: String): String {
+        val v = Busqueda.limpio(valor.trim())
+        when (opcion) {
+            "mapa" -> vm.setMapaTipo(when (v) { "3d", "relieve" -> "relieve"; "satelite" -> "satelite"; "claro", "estandar" -> "estandar"; else -> return "Mapa desconocido." })
+            "marcador" -> if (v in FORMAS) vm.setIcono(v) else return "Opciones: ${FORMAS.joinToString()}."
+            "color_marcador" -> {
+                val i = listOf("morado", "naranja", "lima", "cian", "rosa", "blanco").indexOf(v)
+                if (i < 0) return "Color no disponible."
+                vm.setColorIcono(i)
+            }
+            "nombre" -> if (valor.isBlank()) return "¿Qué nombre?" else vm.setNombre(valor)
+            else -> return "Opción desconocida."
+        }
+        return "Listo."
+    }
+
+    private fun administrar(accion: String, nombre: String, nuevo: String): String {
+        val s = vm.ui.value
+        fun coincide(n: String) = nombre.isNotBlank() && Busqueda.grupo(nombre, n, "") <= 1
+        val fav = s.favoritos.indexOfFirst { coincide(it.nombre) }
+        val ruta = s.rutasGuardadas.indexOfFirst { coincide(it.nombre) }
+        return when (accion) {
+            "renombrar_favorito" -> if (fav < 0 || nuevo.isBlank()) "No encontré el favorito o falta el nombre nuevo." else { vm.renombrarFavorito(fav, nuevo); "Renombrado." }
+            "borrar_favorito" -> if (fav < 0) "No encontré ese favorito." else s.favoritos[fav].let { f ->
+                pedirSi("borrar el favorito ${f.nombre}") {
+                    val i = vm.ui.value.favoritos.indexOf(f)
+                    if (i >= 0) vm.quitarFavorito(i)
+                    "Borrado."
+                }
+            }
+            "cargar_ruta" -> if (ruta < 0) "No encontré esa ruta." else { vm.cargarRuta(ruta); "Cargando la ruta." }
+            "borrar_ruta" -> if (ruta < 0) "No encontré esa ruta." else s.rutasGuardadas[ruta].let { r ->
+                pedirSi("borrar la ruta ${r.nombre}") {
+                    val i = vm.ui.value.rutasGuardadas.indexOf(r)
+                    if (i >= 0) vm.borrarRuta(i)
+                    "Borrada."
+                }
+            }
+            "grabar_recorrido" -> { vm.grabarLibre(); "Grabando." }
+            "terminar_recorrido" -> { vm.terminarGrabacion(); "Recorrido terminado." }
+            "ver_recorridos" -> { abierto.value = false; vm.verRecorrido(0L); "Abierto." }
+            "borrar_ultimo_recorrido" -> s.recorridos.maxByOrNull { it.inicio }?.let { r ->
+                pedirSi("borrar el último recorrido") { vm.borrarRecorrido(r.inicio); "Borrado." }
+            } ?: "No hay recorridos."
+            else -> "Acción desconocida."
+        }
+    }
+
+    private fun rodada(accion: String, texto: String): String {
+        val s = vm.ui.value
+        val nombre = s.nombre
+        return when (accion) {
+            "crear" -> pedirSi("crear una rodada y compartir tu ubicación con ella") { vm.crearGrupo(nombre); "Rodada creada." }
+            "unirse" -> {
+                val codigo = texto.uppercase().filter { it.isLetterOrDigit() }
+                if (codigo.length < 6) "Falta el código." else pedirSi("unirte a la rodada $codigo y compartir tu ubicación") { vm.guardarGrupo(nombre, codigo); "Listo." }
+            }
+            "salir" -> if (s.grupo.isBlank()) "No estás en una rodada." else pedirSi("salir de la rodada") { vm.salirGrupo(); "Saliste." }
+            "compartir_ruta" -> if (s.grupo.isBlank() || s.destino == null) "Hace falta una rodada y un destino." else pedirSi("enviar tu ruta al grupo") { vm.compartirRuta(); "Enviando." }
+            "mensaje" -> if (s.grupo.isBlank() || texto.isBlank()) "Hace falta una rodada y el mensaje." else pedirSi("enviar al grupo: $texto") { vm.enviarMensaje(texto); "Enviando." }
+            "aceptar_ruta" -> if (s.rutaComp == null) "No hay ruta compartida." else { vm.aceptarRuta(); "Aceptada." }
+            "ignorar_ruta" -> { vm.ignorarRuta(); "Ignorada." }
+            else -> "Acción desconocida."
+        }
+    }
+
+    private fun seguridad(accion: String, nombre: String, telefono: String): String = when (accion) {
+        "agregar_contacto" -> {
+            val tel = telefono.filter { it.isDigit() || it == '+' }
+            if (nombre.isBlank() || tel.length < 8) "Falta el nombre o el teléfono."
+            else pedirSi("agregar a $nombre, $tel, como contacto de emergencia") { vm.agregarContacto(nombre, tel); "Contacto agregado." }
+        }
+        "quitar_contacto" -> vm.ui.value.contactos.firstOrNull { nombre.isNotBlank() && Busqueda.grupo(nombre, it.nombre, "") <= 1 }?.let { c ->
+            pedirSi("quitar a ${c.nombre} de tus contactos de emergencia") {
+                val i = vm.ui.value.contactos.indexOf(c)
+                if (i >= 0) vm.quitarContacto(i)
+                "Contacto quitado."
+            }
+        } ?: "No encontré ese contacto."
+        "simulacro" -> { abierto.value = false; vm.simulacro(); "Simulacro iniciado; no se envía nada." }
+        else -> "Acción desconocida."
     }
 
     /** Espera a que termine el cálculo y resume la ruta elegida. */
