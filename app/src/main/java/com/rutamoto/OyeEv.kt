@@ -2,6 +2,7 @@ package com.rutamoto
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +19,12 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 // El reconocedor escribe "Ev" de varias formas.
 private val LLAMADO = Regex("\\b(oye|hey|ey|oie)[ ,]+(ev|eve|eb|ef|f|evi|eeb)\\b", RegexOption.IGNORE_CASE)
 
-/** Espera "Oye Ev" mientras la app está al frente. [onLlamado] avisa que ya escucha; [onOrden] entrega lo que se le pidió. */
+// El reconocedor de Android le quita el audio a lo que esté sonando: por eso solo se abre en silencio.
+private const val SILENCIO_PREVIO = 5000L
+/** Última vez que se oyó música u otro audio. Queda fuera de la clase para sobrevivir cuando se vuelve a crear la escucha. */
+private var ultimoSonido = -SILENCIO_PREVIO
+
+/** Espera "Oye Ev" mientras la app está al frente y no suena nada. [onLlamado] avisa que ya escucha; [onOrden] entrega lo que se le pidió. */
 @Composable
 fun OyeEv(activa: Boolean, onLlamado: () -> Unit, onOrden: (String) -> Unit, onFalla: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -48,6 +54,8 @@ private class Escucha(
     private var rec: SpeechRecognizer? = null
     private var cerrada = false
     private var esperaHasta = 0L // tras un "Oye Ev" solo, la siguiente frase es la orden
+    private var vecesSonando = 0
+    private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val otraVez = Runnable { oir() }
 
     fun empezar() {
@@ -58,6 +66,16 @@ private class Escucha(
 
     private fun oir() {
         if (cerrada) return
+        val ahora = SystemClock.elapsedRealtime()
+        if (MediaBridge.estado.value.sonando || audio.isMusicActive) {
+            // Un pitido corto no cuenta: es música (o una indicación) si sigue sonando en la siguiente revisión.
+            if (++vecesSonando >= 2) ultimoSonido = ahora
+            repetir(700)
+            return
+        }
+        vecesSonando = 0
+        // Entre canciones hay huecos: se espera un rato de silencio antes de volver a abrir el micrófono.
+        if (ahora - ultimoSonido < SILENCIO_PREVIO) { repetir(1000); return }
         rec?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX"))

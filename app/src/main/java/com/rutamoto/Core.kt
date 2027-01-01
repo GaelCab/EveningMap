@@ -234,6 +234,9 @@ class Prefs(ctx: Context) {
     var evVoz: Boolean
         get() = p.getBoolean("evVoz", false)
         set(v) { p.edit().putBoolean("evVoz", v).apply() }
+    var vozFemenina: Boolean
+        get() = p.getBoolean("vozFemenina", false)
+        set(v) { p.edit().putBoolean("vozFemenina", v).apply() }
     var miniMusica: Boolean
         get() = p.getBoolean("miniMusica", true)
         set(v) { p.edit().putBoolean("miniMusica", v).apply() }

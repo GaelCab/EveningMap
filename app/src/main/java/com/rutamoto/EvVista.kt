@@ -56,29 +56,48 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private const val APARICION_MS = 2200L
+
+private fun animacion(a: AnimoEv) = when (a) {
+    AnimoEv.FELIZ -> R.raw.ev_feliz
+    AnimoEv.SORPRENDIDO -> R.raw.ev_sorprendido
+    AnimoEv.TRISTE -> R.raw.ev_triste
+    AnimoEv.SI -> R.raw.ev_si
+    AnimoEv.NO -> R.raw.ev_no
+    AnimoEv.APROBADO -> R.raw.ev_si_palomita
+    AnimoEv.RECHAZADO -> R.raw.ev_no_tache
+    AnimoEv.CELEBRA -> R.raw.ev_celebrando
+    AnimoEv.RISA -> R.raw.ev_risa
+    AnimoEv.ENAMORADO -> R.raw.ev_enamorado
+    AnimoEv.GUINO -> R.raw.ev_guino
+    AnimoEv.SALUDO -> R.raw.ev_saludo
+    AnimoEv.CONFUNDIDO -> R.raw.ev_confundido
+    AnimoEv.ENOJADO -> R.raw.ev_enojado
+}
+
 /** El gatito de Ev: WebP animado transparente según estado, gesto, música e inactividad. */
 @Composable
 fun Gatito(estado: EstadoEv, animo: AnimoEv?, abierto: Boolean, tam: Dp, modifier: Modifier = Modifier) {
     val musica by MediaBridge.estado.collectAsState()
-    var intro by remember { mutableStateOf(0) } // 0 aparición, 1 saludo, 2 normal
-    LaunchedEffect(abierto) {
-        if (abierto) { intro = 0; delay(1100); intro = 1; delay(1600); intro = 2 }
-    }
+    // La aparición solo se ve al abrirlo (en API 26-27 no hay animación y quedaría el primer cuadro, vacío).
+    var intro by remember(abierto) { mutableStateOf(abierto && Build.VERSION.SDK_INT >= 28) }
+    LaunchedEffect(abierto) { if (intro) { delay(APARICION_MS); intro = false } }
     var dormido by remember { mutableStateOf(false) }
-    LaunchedEffect(estado, animo, abierto) {
+    LaunchedEffect(estado, animo, abierto, musica.sonando) {
         dormido = false
-        if (estado == EstadoEv.REPOSO && animo == null) { delay(60_000); dormido = true }
+        if (estado == EstadoEv.REPOSO && animo == null && !musica.sonando) { delay(60_000); dormido = true }
     }
+    // Mientras contesta se ve hablando; la cara de gusto sale al terminar.
+    val gesto = animo?.takeUnless { it == AnimoEv.FELIZ && estado == EstadoEv.RESPONDE }
     val recurso = when {
-        abierto && intro == 0 -> R.raw.ev_aparicion
-        abierto && intro == 1 -> R.raw.ev_saludo
-        animo == AnimoEv.TRISTE -> R.raw.ev_triste
-        animo == AnimoEv.SORPRENDIDO && estado == EstadoEv.PIENSA -> R.raw.ev_sorprendido
+        // Si ya lo están atendiendo, se salta la aparición.
+        intro && estado == EstadoEv.REPOSO && gesto == null -> R.raw.ev_aparicion
+        gesto != null -> animacion(gesto)
         estado == EstadoEv.PIENSA -> R.raw.ev_pensando
-        estado == EstadoEv.RESPONDE || animo == AnimoEv.FELIZ -> R.raw.ev_feliz
-        estado == EstadoEv.ESCUCHA -> R.raw.ev_saludo
-        dormido -> R.raw.ev_dormido
+        estado == EstadoEv.RESPONDE -> R.raw.ev_hablando
+        estado == EstadoEv.ESCUCHA -> R.raw.ev_escuchando
         musica.sonando -> R.raw.ev_musica
+        dormido -> R.raw.ev_dormido
         else -> R.raw.ev_reposo
     }
     val t = rememberInfiniteTransition(label = "ev")
@@ -94,7 +113,11 @@ fun Gatito(estado: EstadoEv, animo: AnimoEv?, abierto: Boolean, tam: Dp, modifie
                     if (Build.VERSION.SDK_INT >= 28) {
                         val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(vista.context.resources, recurso))
                         vista.setImageDrawable(d)
-                        (d as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
+                        (d as? AnimatedImageDrawable)?.apply {
+                            // La aparición se queda en su último cuadro; las demás se repiten.
+                            repeatCount = if (recurso == R.raw.ev_aparicion) 0 else AnimatedImageDrawable.REPEAT_INFINITE
+                            start()
+                        }
                     } else vista.setImageResource(recurso) // API 26-27: primer cuadro
                 }
             }, modifier = Modifier.fillMaxSize())
@@ -266,6 +289,6 @@ private fun Confirmacion(ev: EvCliente, que: String) {
     T("¿Confirmas: $que?", 17, true, EvBlanco)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Chip("Sí, hazlo", true) { ev.confirmar() }
-        Chip("No", false) { ev.cancelarConfirmacion() }
+        Chip("No", false) { ev.rechazar() }
     }
 }

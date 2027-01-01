@@ -321,6 +321,7 @@ fun PanelAjustes(vm: AppVM, ui: Ui, onAcceso: () -> Unit) {
             Seccion("Tema")
             Selector(listOf("Auto" to "auto", "Oscuro" to "oscuro", "Claro" to "claro"), ui.tema) { vm.setTema(it) }
             FilaSwitch("Guía por voz", "Para el casco o el altavoz Bluetooth", ui.voz) { vm.setVoz(it) }
+            OpcionesVoz(vm, ui)
             FilaSwitch("Mapa gira contigo", "Tu dirección siempre hacia arriba", ui.rumboArriba) { vm.setRumboArriba(it) }
             if (ui.bloqueos.isNotEmpty() || ui.tramos.isNotEmpty()) {
                 Chip("Quitar ${ui.bloqueos.size + ui.tramos.size} bloqueos", false) { vm.quitarBloqueos() }

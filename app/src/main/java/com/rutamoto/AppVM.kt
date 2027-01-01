@@ -57,6 +57,7 @@ data class Ui(
     val musicaApp: String = "",
     val evActivo: Boolean = true,
     val evVoz: Boolean = false,
+    val vozFemenina: Boolean = false,
     val miniMusica: Boolean = true,
     /** El reproductor está minimizado: solo queda el botón de la nota. */
     val musicaChica: Boolean = false,
@@ -150,6 +151,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             musicaApp = prefs.musicaApp,
             evActivo = prefs.evActivo,
             evVoz = prefs.evVoz,
+            vozFemenina = prefs.vozFemenina,
             miniMusica = prefs.miniMusica,
             rutasGuardadas = prefs.rutasGuardadas,
             recientes = prefs.recientes,
@@ -182,6 +184,8 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
     private var trabajoAviso: Job? = null
     private var trabajoSeguir: Job? = null
     private var hablado = -1
+    /** Indicaciones ya redactadas: maniobra -> (metros a los que se dice, frase). */
+    private val planes = HashMap<Int, Pair<Int, String>>()
     private var fuera = 0
     private var segActual = 0
     private var rutaMedida: Ruta? = null
@@ -214,6 +218,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     init {
         habla.activo = prefs.voz
+        habla.voz = if (prefs.vozFemenina) VOZ_EV_FEMENINA else VOZ_EV
         habla.clave = { ev.claveGemini.ifBlank { Cuenta.claveEv(app)?.also { ev.claveGemini = it }.orEmpty() } }
         viewModelScope.launch { Avisos.flujo.collect { onAvisoApp(it) } }
         detector.encender(prefs.choqueOn)
@@ -641,6 +646,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         if (limite > 0 && vel > limite && System.currentTimeMillis() - ultAlertaVel > 20_000) {
             ultAlertaVel = System.currentTimeMillis()
             habla.decir("Baja la velocidad.", interrumpir = false)
+            ev.gesticular(AnimoEv.ENOJADO)
             aviso("Vas a más de $limite km/h", 3000)
         }
         if (_ui.value.navegando) avanzar()
@@ -899,6 +905,18 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         prefs.evVoz = v
         _ui.update { it.copy(evVoz = v) }
     }
+
+    fun setVozFemenina(v: Boolean) {
+        prefs.vozFemenina = v
+        habla.callar()
+        habla.voz = if (v) VOZ_EV_FEMENINA else VOZ_EV
+        // La conversación abierta conserva la voz con la que empezó: se reconecta al volver a hablarle.
+        ev.cerrar()
+        planes.clear()
+        _ui.update { it.copy(vozFemenina = v) }
+    }
+
+    fun probarVoz() = habla.probar { aviso(it, 7000) }
 
     fun setMiniMusica(v: Boolean) {
         prefs.miniMusica = v
@@ -1165,8 +1183,10 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         hablado = -1
         fuera = 0
         segActual = 0
+        planes.clear()
         _ui.update { it.copy(navegando = true, sig = 1, siguiendo = true, panel = Panel.Ninguno, centrarN = it.centrarN + 1) }
         r.maniobras.firstOrNull()?.let { habla.decir(it.instruccion) }
+        habla.preparar("Has llegado a tu destino.")
         guardarRutaActiva()
         SinRed.descargar(app, r) { aviso(it) }
         revisarGasolina(r.km)
@@ -1181,6 +1201,17 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
 
     private fun puntoDe(r: Ruta, m: Maniobra): LatLon = r.pts[m.inicio.coerceIn(0, r.pts.size - 1)]
 
+    /** Redacta la indicación de la maniobra [i] para decirla a [metrosAviso] y pide su audio desde ahora. */
+    private fun planear(i: Int, metrosAviso: Double, verbal: String) {
+        // En giros seguidos se redondea fino, para no perder metros de aviso.
+        val paso = if (metrosAviso < 150) 10 else 50
+        val meta = (metrosAviso / paso).toInt() * paso
+        if (meta < 30 || planes[i]?.first == meta) return
+        val frase = "En ${fmtD(meta.toDouble())}, $verbal"
+        planes[i] = meta to frase
+        habla.preparar(frase)
+    }
+
     private fun avanzar() {
         val s = _ui.value
         val r = s.rutas.getOrNull(s.actual) ?: return
@@ -1188,9 +1219,11 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         val m = r.maniobras
         if (m.isEmpty() || r.pts.isEmpty()) return
         if (s.paradas.size <= 1 && dist(y, r.pts.last()) < 30) {
-            habla.decir("Has llegado a tu destino.")
             aviso("Llegaste a tu destino.")
             detener()
+            // Después de detener: detener() calla la voz y cortaba este aviso antes de que sonara.
+            habla.decir("Has llegado a tu destino.")
+            ev.gesticular(AnimoEv.CELEBRA)
             Guardado.borrar(app)
             return
         }
@@ -1207,6 +1240,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             rutaMedida = r
             metros = acumulados(r.pts)
             segActual = 0
+            planes.clear()
         }
         val p = proyectarEnRuta(y, r.pts, metros, segActual)
         if (p.fuera <= 120) {
@@ -1227,9 +1261,22 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
         while (sig < m.size - 1 && marca(sig) <= p.recorrido + 15) sig++
         val d = max(0.0, marca(sig) - p.recorrido)
         val umbral = max(150.0, min(600.0, s.velKmh / 3.6 * 12))
-        if (d < umbral && hablado != sig && p.fuera <= 120) {
+        // Unos 25 segundos antes se redacta la frase. Se rehace si ahora vas bastante más rápido.
+        if (hablado != sig && p.fuera <= 120 && d >= umbral && d < umbral + max(300.0, s.velKmh / 3.6 * 25)) {
+            val antes = planes[sig]
+            if (antes == null || umbral - antes.first >= 100) planear(sig, umbral, m[sig].verbal)
+        }
+        val plan = planes[sig]
+        if (hablado != sig && p.fuera <= 120 && d < (plan?.first?.toDouble() ?: umbral)) {
             hablado = sig
-            habla.decir("En ${fmtD(d)}, ${m[sig].verbal}")
+            // Si ya estás mucho más cerca de lo previsto, se dice la distancia real.
+            val sirve = plan != null && plan.first - d < max(60.0, plan.first * 0.25)
+            habla.decir(if (sirve) plan!!.second else "En ${fmtD(d)}, ${m[sig].verbal}")
+            // Si la que sigue viene pegada, se pide ya.
+            if (sig + 1 < m.size) {
+                val hueco = marca(sig + 1) - marca(sig)
+                if (hueco < umbral + 50) planear(sig + 1, min(umbral, hueco - 30), m[sig + 1].verbal)
+            }
         }
         // Lo que falta sale de la línea misma, y nunca supera el total de la ruta.
         val largo = metros.last()
@@ -1873,6 +1920,7 @@ class AppVM(private val app: Application) : AndroidViewModel(app) {
             peligrosAvisados.add(pe.id)
             _ui.update { it.copy(alerta = pe, alertaDist = d.toInt()) }
             val dicho = if (pe.tipo == "Policía") "Policía reportada" else "Precaución. ${pe.tipo}"
+            ev.gesticular(AnimoEv.SORPRENDIDO)
             habla.decir("$dicho a ${fmtD(d)}.", interrumpir = false, forzar = true)
             break
         }

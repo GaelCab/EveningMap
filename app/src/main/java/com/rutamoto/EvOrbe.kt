@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -43,7 +42,9 @@ fun EvOrbe(
     val voz by animateFloatAsState(if (estado == EstadoEv.ESCUCHA) nivel else 0f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "voz")
     var gesto by remember { mutableStateOf(Gesto.NADA) }
     val avance = remember { Animatable(0f) }
-    val ambito = rememberCoroutineScope()
+    // Al tocarlo contesta con una carita.
+    var reaccion by remember { mutableStateOf<AnimoEv?>(null) }
+    LaunchedEffect(reaccion) { reaccion?.let { delay(it.ms); reaccion = null } }
     suspend fun hacer(g: Gesto) {
         gesto = g
         avance.snapTo(0f)
@@ -56,18 +57,9 @@ fun EvOrbe(
             hacer(Gesto.values().drop(1).random())
         }
     }
-    LaunchedEffect(animo) {
-        when (animo) {
-            AnimoEv.FELIZ -> hacer(Gesto.SALTO)
-            AnimoEv.SORPRENDIDO -> hacer(Gesto.APLASTE)
-            AnimoEv.TRISTE -> hacer(Gesto.MENEO)
-            null -> {}
-        }
-    }
-
     Box(
         modifier.size(tam).then(if (tocable) Modifier.clickable(interactionSource = null, indication = null) {
-            ambito.launch { hacer(listOf(Gesto.SALTO, Gesto.GIRO, Gesto.MENEO).random()) }
+            reaccion = listOf(AnimoEv.SALUDO, AnimoEv.GUINO, AnimoEv.RISA, AnimoEv.ENAMORADO).filter { it != reaccion }.random()
         } else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -83,19 +75,12 @@ fun EvOrbe(
                 Offset(center.x - ancho / 2, size.height * 0.86f), Size(ancho, size.height * 0.08f)
             )
         }
-        Gatito(estado, animo, !chico, tam * 0.84f, Modifier.graphicsLayer {
+        Gatito(estado, animo ?: reaccion, !chico, tam * 0.84f, Modifier.graphicsLayer {
             var sx = 1f + voz * 0.12f
             var sy = 1f + voz * 0.12f
             var giro = 0f
             var dx = 0f
             var dy = -respira * size.height * 0.025f
-            // Pensando ladea la cabeza; contestando, cabecea al hablar.
-            if (estado == EstadoEv.PIENSA) giro = sin(fase * 4 * PI).toFloat() * 9f
-            if (estado == EstadoEv.RESPONDE) {
-                val habla = sin(fase * 22 * PI).toFloat() * (0.6f + 0.4f * sin(fase * 6 * PI).toFloat())
-                sx -= habla * 0.025f
-                sy += habla * 0.05f
-            }
             when (gesto) {
                 Gesto.SALTO -> { dy -= onda * size.height * 0.2f; sx -= onda * 0.08f; sy += onda * 0.1f }
                 Gesto.GIRO -> rotationY = p * 360f

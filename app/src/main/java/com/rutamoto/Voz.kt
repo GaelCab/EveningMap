@@ -13,19 +13,24 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
-/** La voz de Ev, tanto en la conversación como en las indicaciones del mapa. */
+/** Las voces de Ev. La elegida suena igual en la conversación y en las indicaciones del mapa. */
 const val VOZ_EV = "Puck"
+const val VOZ_EV_FEMENINA = "Kore"
+private const val FRASE_PRUEBA = "En 200 metros, gira a la derecha."
 private const val MODELO_VOZ = "gemini-3.8-flash-tts"
 
 /**
  * Indicaciones y avisos con la voz de Ev (sale por el audio del casco si está conectado).
- * Cada frase se guarda para no volver a pedirla. Sin internet, sin clave o si tarda, habla la voz del teléfono.
+ * Cada frase se guarda para no volver a pedirla, y las de la guía se piden por adelantado con [preparar].
+ * Sin internet, sin clave o si tarda, habla la voz del teléfono.
  */
 class Speaker(ctx: Context) {
     private var listo = false
     var activo = true
+    var voz = VOZ_EV
     /** De dónde sacar la clave de Gemini. */
     var clave: (suspend () -> String?)? = null
     private lateinit var tts: TextToSpeech
@@ -35,6 +40,11 @@ class Speaker(ctx: Context) {
     private var ultima: Job? = null
     private var reproductor: MediaPlayer? = null
     @Volatile private var pausaHasta = 0L
+    /** Aparte de [cola]: callar no debe cancelar lo que se está preparando. */
+    private val previas = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val enCurso = ConcurrentHashMap<String, Deferred<File?>>()
+    /** Por qué sonó la voz del teléfono la última vez. */
+    @Volatile private var motivo = ""
 
     private val atributos = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -66,24 +76,57 @@ class Speaker(ctx: Context) {
         }
     }
 
-    private suspend fun pedir(texto: String): File? {
-        val limpio = texto.replace(Regex("(\\d) ?km\\b"), "$1 kilómetros").replace(Regex("(\\d) ?m\\b"), "$1 metros")
-        val nombre = MessageDigest.getInstance("SHA-1").digest("$VOZ_EV|$limpio".toByteArray()).joinToString("") { "%02x".format(it) }
-        val archivo = File(carpeta, "$nombre.wav")
-        if (archivo.exists()) return archivo
-        if (System.currentTimeMillis() < pausaHasta) return null
-        val llave = clave?.invoke()?.takeIf { it.isNotBlank() } ?: return null
-        // Si tarda, la descarga sigue y queda lista para la próxima vez.
-        val descarga = descargas.async { bajar(limpio, llave, archivo) }
-        return withTimeoutOrNull(4000) { descarga.await() }
+    /** Pide el audio de una frase antes de necesitarla. */
+    fun preparar(texto: String) {
+        if (activo && texto.length >= 4) previas.launch { descargar(texto) }
     }
 
-    private fun bajar(texto: String, llave: String, destino: File): File? = try {
+    /** Dice una frase de muestra y, si tuvo que usar la voz del teléfono, avisa por qué. */
+    fun probar(avisar: (String) -> Unit) {
+        callar()
+        pausaHasta = 0
+        ultima = cola.launch {
+            val audio = pedir(FRASE_PRUEBA, 15_000)
+            if (audio == null || !sonar(audio)) {
+                avisar("Sonó la voz del teléfono: $motivo.")
+                conTelefono(FRASE_PRUEBA)
+            }
+        }
+    }
+
+    /** La descarga de una frase: la guardada, la que ya va en camino o una nueva. */
+    private suspend fun descargar(texto: String): Deferred<File?>? {
+        val limpio = texto.replace(Regex("(\\d) ?km\\b"), "$1 kilómetros").replace(Regex("(\\d) ?m\\b"), "$1 metros")
+        val elegida = voz
+        val nombre = MessageDigest.getInstance("SHA-1").digest("$elegida|$limpio".toByteArray()).joinToString("") { "%02x".format(it) }
+        val archivo = File(carpeta, "$nombre.wav")
+        if (archivo.exists()) return CompletableDeferred<File?>(archivo)
+        enCurso[nombre]?.let { return it }
+        if (System.currentTimeMillis() < pausaHasta) return null
+        val llave = clave?.invoke()?.takeIf { it.isNotBlank() }
+        if (llave == null) { motivo = "falta la clave de Gemini (inicia sesión)"; return null }
+        // Mientras llegaba la clave, otra llamada pudo empezar la misma descarga.
+        enCurso[nombre]?.let { return it }
+        val nueva = descargas.async { bajar(limpio, elegida, llave, archivo) }
+        enCurso[nombre] = nueva
+        nueva.invokeOnCompletion { enCurso.remove(nombre, nueva) }
+        return nueva
+    }
+
+    private suspend fun pedir(texto: String, espera: Long = 4000): File? {
+        val descarga = descargar(texto) ?: return null
+        // Si tarda, la descarga sigue y queda lista para la próxima vez.
+        val audio = withTimeoutOrNull(espera) { descarga.await() }
+        if (audio == null && !descarga.isCompleted) motivo = "Gemini tardó demasiado"
+        return audio
+    }
+
+    private fun bajar(texto: String, elegida: String, llave: String, destino: File): File? = try {
         val cuerpo = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", texto)))))
             .put("generationConfig", JSONObject()
                 .put("responseModalities", JSONArray().put("AUDIO"))
-                .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("voice", VOZ_EV))))
+                .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("voice", elegida))))
         val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$MODELO_VOZ:generateContent").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
@@ -93,9 +136,12 @@ class Speaker(ctx: Context) {
             c.setRequestProperty("x-goog-api-key", llave)
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
-            if (c.responseCode !in 200..299) {
-                // Sin cuota o sin acceso: no insistir en cada indicación.
-                pausaHasta = System.currentTimeMillis() + 10 * 60_000
+            val codigo = c.responseCode
+            if (codigo !in 200..299) {
+                // Sin cuota por minuto o falla del servidor: pronto se reintenta. Sin acceso: no insistir.
+                val pasajero = codigo == 429 || codigo >= 500
+                pausaHasta = System.currentTimeMillis() + if (pasajero) 60_000L else 10 * 60_000L
+                motivo = if (codigo == 429) "se acabó por ahora la cuota de voz de Gemini" else "Gemini respondió con el error $codigo"
                 null
             } else {
                 val json = c.inputStream.bufferedReader().use { it.readText() }
@@ -109,6 +155,7 @@ class Speaker(ctx: Context) {
             c.disconnect()
         }
     } catch (e: Exception) {
+        motivo = "no hubo conexión con Gemini"
         null
     }
 
@@ -128,6 +175,7 @@ class Speaker(ctx: Context) {
             throw e
         } catch (e: Exception) {
             audio.delete()
+            motivo = "no se pudo reproducir el audio"
             false
         } finally {
             p.release()
@@ -151,6 +199,7 @@ class Speaker(ctx: Context) {
 
     fun cerrar() {
         callar()
+        previas.cancel()
         descargas.cancel()
         tts.shutdown()
     }

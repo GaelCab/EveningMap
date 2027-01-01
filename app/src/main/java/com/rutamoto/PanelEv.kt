@@ -55,6 +55,13 @@ private val EJEMPLOS = listOf(
     "Reporta un bache"
 )
 
+/** La voz de Ev: se usa al conversar y en las indicaciones. */
+@Composable
+fun OpcionesVoz(vm: AppVM, ui: Ui) {
+    FilaSwitch("Voz femenina", "Para Ev y para la guía de ruta", ui.vozFemenina) { vm.setVozFemenina(it) }
+    Chip("Probar voz", false) { vm.probarVoz() }
+}
+
 /** La sección de Ev: hablarle, sus opciones y ejemplos de lo que sabe hacer. */
 @Composable
 fun PanelEv(vm: AppVM, ui: Ui) {
@@ -81,8 +88,9 @@ fun PanelEv(vm: AppVM, ui: Ui) {
                 }
             }
             FilaSwitch("Ev activado", "El gatito asistente sobre el mapa", ui.evActivo) { vm.setEvActivo(it) }
+            OpcionesVoz(vm, ui)
             if (ui.evActivo) {
-                FilaSwitch("Escuchar \"Oye Ev\"", "Le hablas sin tocar nada, con la app en pantalla", ui.evVoz) { vm.setEvVoz(it) }
+                FilaSwitch("Escuchar \"Oye Ev\"", "Sin tocar nada, con la app en pantalla. Espera mientras suena música, para no cortarla", ui.evVoz) { vm.setEvVoz(it) }
                 Seccion("Prueba a pedirle")
                 EJEMPLOS.forEach { frase ->
                     Chip(frase, false) {
